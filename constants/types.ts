@@ -8,6 +8,8 @@ export interface ReadingListItem extends Partial<Book> {
     addedAt?: string | number;
     /** Set by a DB trigger when the book is marked finished (migration_40). */
     completedAt?: string | null;
+    /** When the book entered its current list (DB trigger, migration_45). */
+    statusChangedAt?: string | null;
     totalReadingTimeSeconds?: number;
 }
 

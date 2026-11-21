@@ -453,3 +453,6 @@ verify_jwt = false
 
 [functions.ingest-month]
 verify_jwt = false
+
+[functions.embed-books]
+verify_jwt = false

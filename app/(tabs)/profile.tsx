@@ -6,10 +6,12 @@ import { AccentPalette, BorderRadius, Colors, Spacing, mixHex, roundedFont, toTr
 import { ReadingListItem } from '@/constants/types';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { logError } from '@/services/errorLog';
+import { setMyRating } from '@/services/ratings';
 import { supabase } from "@/services/supabaseConfig";
 import { logUserActivity } from '@/services/userActivity';
 import { Ionicons } from '@expo/vector-icons';
 import FeedbackButton from '@/components/feedback-button';
+import RatingPrompt from '@/components/rating-prompt';
 import ReaderProfileCard from '@/components/reader-profile-card';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -79,21 +81,6 @@ function ReadingCard({ item, theme, onPress, onLongPress }: {
     );
 }
 
-function CoverOnlyCard({ item, theme, onPress, onLongPress }: {
-    item: ReadingListItem; theme: typeof Colors.light; onPress: () => void; onLongPress: () => void;
-}) {
-    return (
-        <TouchableOpacity activeOpacity={0.85} onPress={onPress} onLongPress={onLongPress}>
-            <Image
-                source={{ uri: item.coverUrl ?? undefined }}
-                style={{ width: 108, aspectRatio: 2 / 3, borderRadius: 12, backgroundColor: theme.border }}
-                contentFit="cover"
-                transition={200}
-            />
-        </TouchableOpacity>
-    );
-}
-
 function EmptyDashedTile({ theme, text, width = 86 }: { theme: typeof Colors.light; text: string; width?: number }) {
     return (
         <View style={{
@@ -123,6 +110,8 @@ export default function ProfileScreen() {
     const [readingList, setReadingList] = useState<ReadingListItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [menuItem, setMenuItem] = useState<ReadingListItem | null>(null);
+    // Book just marked finished from the menu — asked "How was it?".
+    const [ratingFor, setRatingFor] = useState<{ bookId: string; title?: string } | null>(null);
 
     const colorScheme = useColorScheme() ?? 'light';
     const theme = Colors[colorScheme];
@@ -146,7 +135,9 @@ export default function ProfileScreen() {
         try {
             const { data: rlData, error } = await supabase
                 .from('readingList')
-                .select('bookId, status, progressPercentage, totalReadingTimeSeconds, addedAt, completedAt, isReading')
+                // '*' rather than a column list, so the screen keeps working whether or not
+                // statusChangedAt (migration_45) exists yet.
+                .select('*')
                 .eq('userId', user.uid);
             if (error) throw error;
             const itemsWithDetails = await Promise.all(
@@ -189,13 +180,14 @@ export default function ProfileScreen() {
 
     /* ── Derived data ──────────────────────────────────────────── */
 
-    const readingBooks = readingList.filter(item => item.status === 'reading');
-    const wishlistBooks = readingList.filter(item => item.status === 'wishlist');
-    // Most recently finished first (completedAt, set by a DB trigger; addedAt for safety).
-    const finishedAt = (item: ReadingListItem) => new Date(item.completedAt ?? item.addedAt ?? 0).getTime();
-    const finishedBooks = readingList
-        .filter(item => item.status === 'completed')
-        .sort((a, b) => finishedAt(b) - finishedAt(a));
+    // Newest first in every shelf: when the book entered this list (statusChangedAt),
+    // falling back to the finish date / save date for rows without it.
+    const enteredAt = (item: ReadingListItem) =>
+        new Date(item.statusChangedAt ?? item.completedAt ?? item.addedAt ?? 0).getTime();
+    const newestFirst = (a: ReadingListItem, b: ReadingListItem) => enteredAt(b) - enteredAt(a);
+    const readingBooks = readingList.filter(item => item.status === 'reading').sort(newestFirst);
+    const wishlistBooks = readingList.filter(item => item.status === 'wishlist').sort(newestFirst);
+    const finishedBooks = readingList.filter(item => item.status === 'completed').sort(newestFirst);
 
     /* ── Navigation helper ─────────────────────────────────────── */
 
@@ -256,6 +248,7 @@ export default function ProfileScreen() {
                     : newStatus === 'completed' ? 'mark_completed'
                     : 'add_to_wishlist';
                 logUserActivity(user.uid, bookId, action, 'profile');
+                if (newStatus === 'completed') setRatingFor({ bookId, title: menuItem.title });
             }
         } catch (e) {
             void logError(e, 'profile/updateStatus');
@@ -398,9 +391,9 @@ export default function ProfileScreen() {
                                     <EmptyDashedTile theme={theme} text={t('profileNoWishlistHint')} width={108} />
                                 </View>
                             ) : (
-                                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: Spacing.xl, gap: 12 }}>
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: Spacing.xl, gap: 14 }}>
                                     {wishlistBooks.map((item) => (
-                                        <CoverOnlyCard
+                                        <ReadingCard
                                             key={item.bookId || item.id}
                                             item={item}
                                             theme={theme}
@@ -445,6 +438,14 @@ export default function ProfileScreen() {
 
             </ScrollView>
 
+            {/* Top fade: the SafeAreaView already keeps content below the status
+                bar, so this only softens the hard edge content scrolls under. */}
+            <LinearGradient
+                colors={[theme.background, toTransparent(theme.background)]}
+                pointerEvents="none"
+                style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 28 }}
+            />
+
             <LinearGradient
                 colors={[toTransparent(theme.background), theme.background]}
                 locations={[0, 0.8]}
@@ -456,6 +457,18 @@ export default function ProfileScreen() {
             </View>
 
             <FeedbackButton />
+
+            <RatingPrompt
+                visible={!!ratingFor}
+                bookTitle={ratingFor?.title}
+                onDone={value => {
+                    const target = ratingFor;
+                    setRatingFor(null);
+                    if (value && target && user?.uid) {
+                        setMyRating(user.uid, target.bookId, value).catch(e => void logError(e, 'profile/saveRating'));
+                    }
+                }}
+            />
 
             {/* ── Status Menu Modal ─────────────────────────────── */}
             <Modal

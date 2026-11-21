@@ -63,6 +63,8 @@
 - Pull-to-refresh via RefreshControl; useRef for interval management
 
 ### Explore (explore.tsx) — Complete & Refined
+- **Accent is purple (2026-11-21)**: `accent = AccentPalette[4]` (#C07ED6, the Explore tab color) for the search card's focus border/glow, magnifier and search button — was blue [1]. The background '?' watermarks keep their mixed palette colors.
+- **Top fade (2026-11-21)**: content scrolled up ran under the status bar. Absolute `LinearGradient` at the top: solid `theme.background` for `insets.top`, then fades out over `TOP_FADE` (28 dp); mirrors the existing bottom fade. Verified on the emulator. Profile got a 28 dp top fade too (its SafeAreaView has edges top, so content stops below the status bar with a hard edge; the fade sits at the top of the inner View). Home not checked.
 - Layout: decorative "?" watermarks behind everything (`pointerEvents:'none'`), inside one
   `ScrollView` (`style={{flex:1}}`, `contentContainerStyle={styles.stage}`): a headline, a search
   card, then either the recent-searches list or a hint line, then a "Recently viewed"
@@ -110,6 +112,93 @@
   dedicated button was intentionally removed** per this request; backspace/keyboard clear still
   works.
 
+### Star ratings (2026-11-16, migration 46)
+- Decisions (user OK'd defaults): whole stars 1–5, no review text, finished books only, show
+  the average only from 3 ratings up (`MIN_RATINGS_TO_SHOW`).
+- DB: `readingList.rating` smallint 1–5; `bookStats."ratingCount"/"ratingSum"` kept by trigger
+  `trg_reading_list_rating_stats` (insert/update of rating/delete); `get_book_rating(book_id)`
+  → {count, average, mine} over ALL editions (same lower(title)+lower(first author)).
+- Signals: `fn_rating_factor` 5★ 2.0 · 4★ 1.5 · 3★/none 1.0 · 2★ −0.5 · 1★ −1.0 applied in
+  fn_user_taste (dislikes kept as negative genre/tag/author weights; normalised by the max
+  POSITIVE weight), fn_recommend_ids (rl weights) and get_reader_profile (clipped at 0, so
+  disliked books don't shape the reader type). fn_user_taste_vector repeats 5★ ×5, 4★ ×4,
+  3★/none ×3, 1–2★ ×0. Quality boost in Recommended: shrunk average
+  ((sum + 3×3.5)/(count + 3) − 3.5) × 4, up to +6. Tested: a 2★ on Σφαγείο 5 made Vonnegut and
+  its themes (survival, war, funny) negative.
+- App: `services/ratings.ts`, `components/star-rating.tsx` (STAR_COLOR #F2B01E),
+  `components/rating-prompt.tsx` ("How was it?", skippable). Book page: average under the
+  author (★ 4.3 · 12 ratings, ≥3 only) and "Your rating" stars above the CTA for finished books
+  (tap to change). Prompt opens after "Mark as finished" on the book page and from the profile
+  menu. Verified on the emulator: stars render, tapping 4 saved rating 4 + bookStats 1/4 (test
+  rating reset afterwards). The prompt itself was NOT exercised on the emulator (would change
+  the test account's lists). Gotcha again: emptyColor must mix from theme.surface, not
+  theme.background (8-digit hex).
+- **Ratings on shelves (2026-11-21, migration 47, applied live)**: `get_book_ratings(ids text[],
+  p_min int default 3)` → rows (book_id, rating_count, average) only for books with ≥ p_min
+  ratings, editions merged like get_book_rating; starts from rated bookStats rows (partial index
+  `bookstats_rated_idx` where ratingCount > 0), 3 ms for 24 ids. App: `useShelfRatings(ids)` in
+  services/ratings.ts — ids from all shelves collected for one tick → one RPC (chunks of 200),
+  10-min module cache incl. "no average"; the hook returns `useSyncExternalStore(...)` of an
+  immutable `ratingSnapshot` Map REPLACED on every change. (First version used
+  `useMemo(..., [key, version])` with `void version` inside — React Compiler dropped the dead
+  read, so the Map was built once, empty, and stars never appeared.) `clearShelfRatingCache()`
+  (Home pull-to-refresh, after `setMyRating`) expires entries and re-requests every known id —
+  just clearing would never refetch, since the shelves' id lists don't change. HorizontalBookShelf
+  author line = row: author (flexShrink, 1 line, …) + Ionicons `star` in STAR_COLOR #F2B01E
+  (14 carousel / 13 Explore; was 12/11) + `average.toFixed(1)`. A rounded SVG star + yellower
+  #FFC21A was tried 2026-11-21 and reverted by the user — keep the Ionicons star and amber.
+  carousel centres the pair, non-carousel (Explore) puts the rating at the right edge;
+  `extraData={ratings}` so FlatList re-renders. On 2026-11-21 only 2 ratings existed (no book
+  ≥ 3), so nothing shows yet. Verified on the emulator with MIN temporarily 1: Recommended
+  "Σφαγείο 5" → "Kurt Vonnegut ★ 4.0" centred.
+
+### Profile shelves newest first (2026-11-16, migration 45)
+- All three profile shelves and the see-all lists (book-list user-reading/wishlist/completed) sort
+  by when the book entered its current list: `statusChangedAt ?? completedAt ?? addedAt`, desc,
+  client-side. Queries use `select('*')` so they work before AND after migration_45.
+- migration_45: `readingList."statusChangedAt"` + trigger `trg_reading_list_status_changed_at`
+  (set on insert or status change), back-fill completedAt/addedAt, index (userId, status,
+  statusChangedAt desc). Applied 2026-11-16; all 78 rows back-filled.
+
+### Home shelves are a centred carousel (2026-11-16)
+- `HorizontalBookShelf` with `snapCenter` (all Home shelves): card width = clamp(160, 42% of
+  screen, 220) (≈173 on a 411-dp phone, was a fixed 140; 50% was tried first and felt too big), cover ratio 200/140. Padding and
+  snapping changed 2026-11-21, see "Neutral start" below.
+  Neighbours peek in and shrink/fade (scale 0.88, opacity 0.55) via an Animated scroll value
+  (native driver). Title/author centred and slightly larger. Non-snap uses (Explore, onboarding)
+  unchanged (140 wide).
+- Snapping is NATIVE since 2026-11-16 (user: "transition a bit harsh"): `snapToInterval = card +
+  gap`, `snapToAlignment start`, `decelerationRate fast`, `disableIntervalMomentum false`. The old
+  hand-made snap (momentum off + scrollToOffset on release) felt abrupt. With
+  disableIntervalMomentum=true, Android snapped short swipes/flicks BACK — so it stays false;
+  measured: short flicks advance one book, a long fast flick also moved one.
+- **Neutral start (2026-11-21, replaces the centred-first-book start)**: user disliked the empty
+  gap before book 1. Now left padding = margin, right padding stays (screen − card)/2. Rest 0 = a
+  plain row with every book full size (nothing highlighted); rest k≥1 centres book k
+  (`firstCentre = margin + step + card/2 − screen/2`, then + step each). Native `snapToOffsets`
+  (replaces snapToInterval); per-book opacity/scale interpolate over [0, rest 1, rest i−1, i, i+1]
+  with rest 0 = full for all. First swipe is shorter (~85 dp on a 411-dp phone vs ~190 later).
+  Emulator check (411 dp) only got as far as: neutral row correct, short flick landed book 2
+  within 0.5 px of centre, two more swipes centred within 0.5 px. Then test swipes from the screen
+  edge triggered Android's back gesture and Expo Go lost the bundle. NOT yet verified: long fast
+  flicks skipping books (snapToOffsets skipped books in 2026-10 under different settings), going
+  back to rest 0, other widths, iOS. User is testing manually. User confirmed long swipes
+  SKIPPED books with plain snapToOffsets → added `disableIntervalMomentum` (flick stops at the next
+  rest after the release point) + a JS fix-up in onScrollEndDrag (start = nearest rest at drag
+  begin; target = start ± 1): scrollToOffset(target) ONLY when the finger dragged past the target
+  (native would go one further) or the release velocity toward it is < 0.3 dp/ms (native would snap
+  to nearest = back). Drags < 12 dp left to native. Ordinary swipes stay fully native. Awaiting the
+  user's manual test of this version. Test tip: keep adb swipes between
+  x≈150 and 930 px or the system edge gesture fires.
+- Lesson: an apparent "ghost copies of books" bug was a MONTAGE ARTIFACT — screenshots joined
+  side by side made the edge of one look like a split card in the next. Workarounds tried for it
+  (veil instead of opacity, no elevation, JS driver, off-screen compositing, no clipped subviews)
+  were all removed. Check single screenshots before chasing rendering bugs.
+
+### Profile — Wishlist shows titles (2026-11-16)
+- My Wishlist now uses the same `ReadingCard` (cover + title + author) as Currently Reading and
+  Completed; the cover-only `CoverOnlyCard` was removed. All three profile shelves now match.
+
 ### Profile — Completed shelf is horizontal, newest first (2026-11-05, migration 40)
 - Finished books now use the same horizontal `ReadingCard` shelf as Currently Reading (the old
   vertical `FinishedRow` list and `EmptyDashedRow` were removed), sorted by `completedAt` desc,
@@ -141,6 +230,83 @@
   wiped books, stats, activity, sessions and reading lists; no use, too dangerous). Older notes
   mentioning it are historical.
 
+### Book embeddings, step 2 — LIVE (2026-11-08, migration 44b)
+- User upgraded compute Micro → **Small** (shared_buffers 512 MB, effective_cache_size 1.5 GB).
+  After that + fixes, every shelf 0.04–0.43 s (tested with only the new version applied; a
+  before+after-in-one-transaction test showed a misleading 6 s — artifact).
+- 44b applied: reco_weights row (vector 0.30, genre 0.50, tag 0.35, author 0.15 — edit in the
+  dashboard), fn_user_taste_vector, fn_vector_neighbours (sets hnsw.ef_search at run time),
+  vector share in fn_taste_affinity, cand_vector (400) + 100×w.vector points in fn_recommend_ids,
+  get_shelf_books kind 'similar' (ready for a "More like this" UI) and "Because you read" =
+  seed's neighbours (rescaled sim 85% / affinity 15%, same-author near-duplicates ≥0.93 dropped
+  as translations). Cron `embed-prewarm` hourly (:07) pg_prewarm of the vector table, PK and
+  HNSW index (pg_prewarm extension enabled).
+- Verified on the emulator: "Because you read «Η αγέλη»" (crime) → Έρωτας φονιάς, Βεντέτα.
+- Next: "More like this" shelf on book-details (app release; call get_shelf_books('similar',
+  bookId)).
+- Clean-up done 2026-11-08: embed-pilot Edge Function deleted (and its source/config entry),
+  secrets EMBED_PILOT_SECRET and VOYAGE_API_KEY unset. GEMINI_API_KEY stays (embed-books).
+  Voyage account billing is the user's to remove.
+
+### Book embeddings, step 2 — history: blocked on memory (2026-11-08)
+- Backfill DONE: 189,838 vectors (371 MB). HNSW index `book_embeddings_hnsw` built (356 MB,
+  migration_44a) via a one-off pg_cron job — needed `set statement_timeout = 0` (the default
+  2-min limit kept cancelling it and cron retried every 2 min). DB now ~1.5 GB.
+- migration_44b written and tested ONLY in rolled-back transactions (NOT applied): reco_weights
+  (vector 0.30 / genre 0.50 / tag 0.35 / author 0.15, editable row), fn_user_taste_vector
+  (status-weighted avg), fn_vector_neighbours(vec, k) (sets hnsw.ef_search at run time —
+  Supabase refuses it as a function-level SET), vector share in fn_taste_affinity (MATERIALIZED
+  CTEs — without them 2,000 books took ~9 s), cand_vector in fn_recommend_ids, kind 'similar'
+  in get_shelf_books + "Because you read" from the seed's neighbours (similarity rescaled within
+  the set, 85% sim / 15% affinity — raw 75/25 let taste swamp similarity).
+- Quality: More-like-this good (Slaughterhouse-Five → Timequake; Zorba → Ο θάνατος του Ζορμπά,
+  Σκλάβος της ελευθερίας); Norwegian Wood / Jacaranda weak (blurbs read as romance); Little
+  Prince returns its EN/DE/FR editions (edition dedupe is by title only).
+- BLOCKER: compute is Micro (shared_buffers 256 MB, effective_cache_size 768 MB) but books 566 MB
+  + vectors 371 MB + index 356 MB ≈ 1.3 GB → cold reads. 100 neighbours: ~1.5 s cold vs 4 ms
+  warm; Recommended 4–5 s, New arrivals up to 6.8 s (API limit 8 s). Options put to the user:
+  256-dim vectors derived from the 768 (MRL, no re-embed) and/or a compute upgrade.
+
+### Book embeddings, step 1 — backfill running (2026-11-07, migration 43)
+- Decision (user, after round 2): **text-only vectors** (title + subtitle + description[:1000])
+  with gemini-embedding-001, 768 dims, SEMANTIC_SIMILARITY — genre/themes/moods/author stay
+  separate tunable signals. Round 2 had favoured rich vectors (user 17–8, Claude 14–2) but they
+  cluster tagged books together (68% vs 49%); can be revisited later (~$18 to re-embed all).
+- `book_embeddings` (book_id PK → books ON DELETE CASCADE, halfvec(768), model, text_hash,
+  embedded_at), RLS on, no API access. `embed_state` (enabled, per_run 1000, cursor_id,
+  running_since, last_result, total_embedded). `fn_embed_text(books)` is the ONLY definition of
+  the embedded text. `fn_embed_next_batch` = list books first, then a keyset cursor over books.id
+  (stops at the last book taken; wraps to '' at the end → picks up new/changed books by
+  text_hash). `fn_embed_save(items, model)`, `fn_embed_end(note)`, `fn_embed_should_run()`.
+- Edge Function `embed-books` (secrets EMBED_CRON_SECRET, GEMINI_API_KEY; vault
+  `embed_cron_secret`), cron `embed-run` every 5 min. 1,000 books per run in ~18 s (the API caps
+  RPC results at 1,000 rows) → ~290k/day → full catalog (~190k with descriptions) in ~16 h,
+  ≈ 120M tokens ≈ $18 on Gemini.
+- First bug caught in testing: the cursor jumped 4,000 ids per run while taking only 600 → fixed
+  (cursor reset to '' once). HNSW index deliberately NOT created yet — step 2, after backfill.
+
+### Embeddings pilot (2026-11-07) — Gemini preferred
+- Edge Function `embed-pilot` (proxy) — deleted 2026-11-08 after the pilot. Local files in the
+  session scratchpad `pilot/` (pool.json 6,000 books incl. 30 test books, *_A/_B.jsonl vectors,
+  key.json, compare.json). Text = title + subtitle + description[:1000]; variant B adds subject
+  headings for short descriptions (183 books).
+- Models: voyage-3.5 (1024 dims, 3.85M tokens for 6,000 Greek books ≈ 640 tokens/book) and
+  gemini-embedding-001 (768 dims, SEMANTIC_SIMILARITY). Free tiers were far too slow (Voyage
+  3 RPM/10K TPM without a card); user added billing to both.
+- Blind test artifact https://claude.ai/artifact/NxpqjvjHgPGSpNLKmb624Q (votes collection).
+  User: Gemini 16, Voyage 8, both 5, neither 1. Claude (content-only): Gemini 9, Voyage 7,
+  both 11, neither 3. Auto checks: same-genre neighbours Gemini 49% / Voyage 46%; short
+  descriptions Voyage 40% / Gemini 30%. Both fail on subtle contemporary fiction (Jacaranda,
+  Norwegian Wood, Zorba).
+- Full-catalog estimate: ~180k books × ~640 tokens ≈ 115M tokens → Gemini ≈ $17, Voyage ≈ $7
+  one-off; storage 768-dim halfvec ≈ 280 MB + index (512 dims ≈ 185 MB).
+- Round 2 (2026-11-07): Gemini text-only vs "rich" (text + Greek labels: Είδος, Θέματα, Θεματικές,
+  Διάθεση, Τόπος/Χώρος/Εποχή, Αφήγηση, Ανάγνωση, Μορφή). 2,488/6,000 sample books tagged (41%),
+  18/30 test books. Same-genre neighbours: text 49% → rich 58% (partly circular). Clustering
+  confirmed: tagged books' neighbours are 68% tagged with rich vs 49% text (base 41%); untagged
+  queries unchanged (36→34). Blind page https://claude.ai/artifact/JqQgxXdMeMbt42xwNDfWMv —
+  waiting for the user's picks (files compare2.json / key2.json / metrics2.json).
+
 ### Taste on every Home shelf (2026-11-05, migration 42)
 - `fn_user_taste(uid)` → (kind, key, w 0..1): genre (rarity-weighted ^-0.35 + picks + readerGenre
   ×2), tag (theme/mood, rarity-weighted + readerFlavour theme ×2), author (top 6), language.
@@ -157,6 +323,35 @@
   cold). Applied 2026-11-05, live for the current app. Seen on emulator: Recommended and Trending
   both lead with the same Vonnegut books for Test User 1 (author affinity + those books are the
   most-viewed among only ~5 users) — cross-shelf dedupe is an open follow-up.
+
+### Reader types v3 — Literature readers named by mood, theme bar (2026-11-21, migration 48, applied live)
+- Problem: Literature is a catch-all (59k books; crime/fantasy/sci-fi/horror/romance < 100 each),
+  so nearly everyone was "Bookworm of …" and the bar read "Literature 91%".
+- Name: when v_noun = 'literature' (≥ 3 tagged books), noun/tagline/icon come from the most
+  distinctive MOOD (≥ 2 books, score × catalog share^-0.35) via new table `reader_mood_nouns`
+  (mood_slug PK, noun/tagline en+el, Ionicons icon; 18 rows; RLS read anon+auth; editable in the
+  dashboard). Returned as `type.mood`. `users."readerGenre"` STAYS 'literature' on purpose —
+  recommendations use it as a genre (×2 genre weight, +5). Flavour ("of Mortality") unchanged.
+- Bar: RPC also returns `themes` (all theme tags with scores, rating-weighted). Card
+  (`reader-profile-card.tsx`) shows them instead of genres when top genre is literature with
+  ≥ 70% (`LITERATURE_DOMINANT`) and ≥ 2 themes; caption above the bar: "Genres"/"Είδη" or
+  "What you read about"/"Τι διαβάζεις" (`readerMixGenres`/`readerMixThemes`).
+- Verified (rolled-back dry run + emulator): Test User 1 → "Satirist of Mortality" /
+  "Σατιρικό Πνεύμα της θνητότητας"; bar Identity 17%, Meaning of life 12%, War 11%, Other 60%
+  (themes are spread out, so "Other" is big — possible tweak: 4 slices or shares of top 5).
+- **Planned: "kind of fiction" AI facet (agreed 2026-11-21, NOT built; enrichment paused).**
+  Must be in the enrichment prompt BEFORE enrichment resumes (else a 2nd paid pass). Facts
+  checked: `fn_resolve_book_genres` deletes only `method='mapping'` rows, so AI rows
+  (`method='llm'`, allowed, 0 rows today) survive subject sync; its upsert converts a matching
+  row to 'mapping' (catalogue wins). AI rows must be `is_primary=false` (resolver only manages
+  primary among mapping rows → else two primaries). `genre_book_counts` is a MATERIALIZED VIEW —
+  refresh after backfill. Free ground truth for the pilot: 2,635 synced Literature books that
+  already got a fiction genre from subjects. Open user decisions: kind list (literary/classic?),
+  which kinds become genres (6 map to existing; rest tags-only suggested), show AI genres on book
+  page?, max 2 per book clear/possible, scope (fiction/YA/children's?), accuracy bar (~85% vs
+  ground truth + 50-book spot check). Technical defaults proposed: confidence 0.8 clear / 0.5
+  possible, never override catalogue genres, prompt-version marker per book, kind-only re-pass of
+  the ~13k already-tagged books (reading-list books first), cost estimate first.
 
 ### Reader types v2 — distinctive genre + theme flavour, in the DB (2026-11-05, migration 41)
 - **Supersedes the v1 naming below.** `constants/reader-types.ts` is DELETED; names live in
@@ -273,6 +468,11 @@ hex). Uses the app's own theme tokens throughout.
 - Generic `Row` component (icon + `flex:1` label + `rightSlot` or `value`/chevron) is used for
   most single-line settings rows — it's a single `flexDirection:'row'`, so `rightSlot` content
   needs to stay narrow or the label (which has `numberOfLines={1}` + `flex:1`) gets squeezed.
+- **Display name row fixed 2026-11-21** (long names truncated the label; Greek label
+  "Εμφανιζόμενο όνομα" is long): `Row` has a `subtitle` slot rendered under the label. The name
+  (2 lines max) and the edit TextInput (full width) now sit there; `rightSlot` holds only the
+  chevron / save check / spinner. Email and Country use the same layout (consistency; value via
+  the shared `RowSubtitle` text, country = flag + name). Use `subtitle` for any other long value.
 - **Language row fixed 2026-09-17 — label truncated to a single letter on iPhone 16**: the
   Preferences section's Language row used the generic single-line `Row` with
   `LanguageSegmentedControl` (flag + full language name, e.g. "🇬🇷 Ελληνικά", for 2 languages) as
@@ -503,8 +703,18 @@ hex). Uses the app's own theme tokens throughout.
   as v1). Two passes: base score from narrow tables, then `books` is read only for the top
   `2 × p_limit`. Editions deduped on lower(title) + first author. `match_reason` is a code
   (author / subject / genre / popular) — not shown anywhere in the UI yet.
-- Client keeps: 10-min pool cache, seen list (max 50, in memory), jitter 0..5 applied BEFORE the
-  3-per-author cap (v1 jittered after, which undid the cap), trending fallback on error/empty.
+- Client keeps: 10-min pool cache, seen list (max 50, in memory), trending fallback on error/empty.
+- **RANDOM ORDER since 2026-11-21 (user decision)**: relevance order with same-author books side
+  by side "felt too curated"; user: "I don't care about relevance order". `pickFromPool` now: top
+  `TASTE_MATCH_SIZE` (150) of the 250 by score = "matches the taste" → Fisher-Yates shuffle →
+  `spreadAuthors` (no two neighbours by the same author). NO per-author cap (user removed the
+  3-per-author limit the same day: "keeping the list random makes stacking unlikely"). New
+  shuffle on every pool rebuild (10-min cache expiry, Home pull-to-refresh via
+  invalidateRecommendationsCache, app reload). The score now only gates membership — don't
+  reintroduce score ordering for Recommended without asking. The old 0..5 jitter is gone.
+  Verified (with the cap, before removal): simulation (3 runs, 0 same-author neighbours) + two emulator
+  reloads showed different first books. Applies to book-list "see all" recommendations too.
+  Not changed: Trending etc. still lead with Vonnegut side by side (server order).
 - Measured live: ~75 ms warm, 0.6–1.0 s cold, vs 8.8 s for v1 on the same user.
 - v1 `get_book_recommendations` is still deployed (older builds call it; it times out and they
   fall back to trending). `get_genre_subject_headings` is no longer called by the client.
@@ -724,7 +934,11 @@ hex). Uses the app's own theme tokens throughout.
   the app after each edit. Deep links with a long JSON `book` param get truncated — open books by tapping.
 
 ### Appearance setting — light / dark / device (added 2026-10-21)
-- Settings → Preferences → **Appearance**: Device (default) / Light / Dark, a `SegmentedControl`
+- **Default changed to Light (2026-11-21, user request)**: `DEFAULT_PREFERENCE = 'light'` in
+  theme-preference.ts. Only applies when nothing is saved — anyone who already picked Device/Dark
+  keeps it. `app.json` `userInterfaceStyle` is still "automatic" (native splash can still follow
+  the OS before JS loads).
+- Settings → Preferences → **Appearance**: Device / Light (default) / Dark, a `SegmentedControl`
   (generalised from the old language-only control; both use `StackedSetting`). Strings:
   `settingsAppearance`, `settingsThemeSystem|Light|Dark` (en + el).
 - Store: `services/theme-preference.ts` — `ThemePreference` ('system'|'light'|'dark') in AsyncStorage
@@ -1762,6 +1976,8 @@ INSERT/UPDATE, the biblionet-proxy quota-exhaustion vector), in `issues-opportun
 
 ### Sheet + tab bar adjustments (2026-10-31)
 - book-details sheet: `sheetAllowedDetents: [0.92]` (was `[0.72, 1.0]` — a swipe down from full only dropped to 72%, a second swipe closed it). Verified on the Android emulator: a short flick on the grabber or on the cover closes it. Hero `paddingTop` is now a fixed 20 (the sheet no longer reaches the status bar, so the `insets.top` padding from the 2026-10-21 dark-gap fix was removed). Gotcha: a sheet restored by an Expo Go reload did not respond to drags at all — open a fresh one when testing.
+- **Tab switch animation (2026-11-21)**: full-page slide (pager-like) via custom `sceneStyleInterpolator` (translateX = progress × screen width, progress −1/0/1) + `transitionSpec` timing 280 ms `Easing.out(cubic)` in the Tabs screenOptions. The built-in `animation: 'shift'` (fade + 50 px nudge) was tried first — user: "looks broken". bottom-tabs only animates the previous and new screen, so a skipped middle tab doesn't sweep across.
+- **Tab bar inactive icons (2026-11-21, user request)**: unselected tabs are now BOLD outlines: light = `theme.icon` grey #6B7A6B (`theme.text` near-black was tried first and felt too harsh in bold); dark = `mixHex(theme.icon, theme.text, 0.6)` ≈ #C9D3C9 off-white (user wanted whiter than #8B9A8B), not muted accents — focused tab unchanged (accent circle + white filled glyph). iOS: SF Symbols `weight="semibold"`; Android/web: `components/ui/tab-outline-icon.tsx` (own SVG house/compass/person, stroke 1.8 on a 24 grid; 2.2 / bold was tried first and felt harsh) because Ionicons' outline font has a fixed thin stroke. Verified on the Android emulator (light). The line below is the older state.
 - Tab bar: every tab always shows its own accent (Home blue [1], Explore purple [4], Profile green [3]); inactive = outline glyph in `mixHex(surface, accent, 0.78 dark / 0.7 light)`, focused = solid accent circle (44) with a white filled glyph (22). Replaces the grey `tabIconDefault` inactive icons (nearly invisible in dark mode) and the iOS-only inset-shadow capsule. The circle is a separate child View mounted only while focused: on Android, toggling an existing view's backgroundColor from transparent to a color dropped its borderRadius and drew a square.
 - Confirmed with the user 2026-11-01: only synced books (syncedSub = true) are ever sent to the AI; an empty queue = "nothing to enrich", no cost. Tags ARE copied to other editions of the same work even if those editions aren't synced yet (561 such copies on that date) — user chose to keep this.
 

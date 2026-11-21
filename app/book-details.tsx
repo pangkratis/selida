@@ -1,9 +1,12 @@
+import RatingPrompt from '@/components/rating-prompt';
+import StarRating, { STAR_COLOR } from '@/components/star-rating';
 import { ThemedText } from '@/components/themed-text';
 import { AccentPalette, clamp, Colors, Spacing, mixHex, roundedFont } from '@/constants/theme';
 import { Book } from '@/constants/types';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { BookTag, fetchBookTags, groupTags, tagLabel } from '@/services/book-tags';
 import { logError } from '@/services/errorLog';
+import { BookRating, MIN_RATINGS_TO_SHOW, fetchBookRating, setMyRating } from '@/services/ratings';
 import { supabase } from '@/services/supabaseConfig';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -36,7 +39,27 @@ export default function BookDetailsScreen() {
     const [coverVisible, setCoverVisible] = useState(false);
     const [genres, setGenres] = useState<BookGenre[]>([]);
     const [tags, setTags] = useState<BookTag[]>([]);
+    const [rating, setRating] = useState<BookRating | null>(null);
+    const [ratingPromptOpen, setRatingPromptOpen] = useState(false);
     const { width } = useWindowDimensions();
+
+    // Average (all editions) + the reader's own rating. Refetched after a change.
+    const loadRating = async (bookId: string) => {
+        try { setRating(await fetchBookRating(bookId)); }
+        catch (e) { void logError(e, 'book-details/rating'); }
+    };
+    useEffect(() => {
+        if (user?.uid && book?.id) void loadRating(book.id);
+    }, [user?.uid, book?.id]);
+
+    const saveRating = async (value: number | null) => {
+        if (!user?.uid || !book?.id) return;
+        setRating(r => r ? { ...r, mine: value } : r);
+        try {
+            await setMyRating(user.uid, book.id, value);
+            void loadRating(book.id);
+        } catch (e) { void logError(e, 'book-details/saveRating'); }
+    };
 
     useEffect(() => {
         if (!user?.uid || !book?.id) return;
@@ -116,6 +139,7 @@ export default function BookDetailsScreen() {
             }
             setStatus(next);
             void logUserActivity(user.uid, book.id, action, 'book_details');
+            if (next === 'completed') setRatingPromptOpen(true);
         } catch (e) {
             void logError(e, 'book-details/setListStatus');
         }
@@ -244,6 +268,16 @@ export default function BookDetailsScreen() {
                         {book.authors?.join(', ') || 'Unknown Author'}
                     </ThemedText>
 
+                    {/* Readers' average — only from MIN_RATINGS_TO_SHOW ratings up */}
+                    {rating && rating.average != null && rating.count >= MIN_RATINGS_TO_SHOW && (
+                        <View style={styles.ratingRow}>
+                            <Ionicons name="star" size={15} color={STAR_COLOR} />
+                            <ThemedText style={[styles.ratingText, { color: theme.text }]}>
+                                {t('ratingAverage', { average: rating.average.toFixed(1), count: rating.count })}
+                            </ThemedText>
+                        </View>
+                    )}
+
                     {/* Publisher */}
                     {book.publisher ? (
                         <ThemedText style={[styles.publisher, { color: theme.secondary }]} numberOfLines={1}>
@@ -301,6 +335,14 @@ export default function BookDetailsScreen() {
 
                 {/* ── CTA Button ────────────────────────────────── */}
                 <View style={styles.ctaRow}>
+                    {/* Your rating — finished books only; tap a star to change it */}
+                    {status === 'completed' && (
+                        <View style={styles.myRating}>
+                            <ThemedText style={[styles.myRatingLabel, { color: theme.secondary }]}>{t('ratingYours')}</ThemedText>
+                            <StarRating value={rating?.mine ?? 0} size={26} gap={8} onChange={v => void saveRating(v)}
+                                emptyColor={mixHex(theme.surface, theme.secondary, 0.45)} />
+                        </View>
+                    )}
                     <TouchableOpacity
                         style={[styles.ctaButton, { backgroundColor: nextStep.color, shadowColor: nextStep.color }]}
                         onPress={() => (nextStep.next ? setListStatus(nextStep.next) : removeFromList())}
@@ -387,6 +429,13 @@ export default function BookDetailsScreen() {
             </View>
 
             {/* ── Cover lightbox ────────────────────────────────── */}
+            <RatingPrompt
+                visible={ratingPromptOpen}
+                bookTitle={book.title}
+                initial={rating?.mine}
+                onDone={value => { setRatingPromptOpen(false); if (value) void saveRating(value); }}
+            />
+
             <Modal visible={coverVisible} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setCoverVisible(false)}>
                 <Pressable style={styles.lightboxBackdrop} onPress={() => setCoverVisible(false)}>
                     <View style={{ width: width * 0.85, aspectRatio: 0.67, borderRadius: 14, overflow: 'hidden' }}>
@@ -407,6 +456,10 @@ export default function BookDetailsScreen() {
 }
 
 const styles = StyleSheet.create({
+    ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
+    ratingText: { fontSize: 14, fontWeight: '700' },
+    myRating: { alignItems: 'center', gap: 8, marginBottom: 16 },
+    myRatingLabel: { fontSize: 12.5, fontWeight: '600' },
     container: {
         flex: 1,
     },

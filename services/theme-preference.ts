@@ -8,7 +8,11 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 
 const STORAGE_KEY = 'selida.themePreference';
 
-let current: ThemePreference = 'system';
+// Light is the default; Dark or "follow the device" are opt-in from Settings.
+// A choice the user has saved (including 'system') is kept.
+const DEFAULT_PREFERENCE: ThemePreference = 'light';
+
+let current: ThemePreference = DEFAULT_PREFERENCE;
 const listeners = new Set<() => void>();
 
 const isPreference = (v: unknown): v is ThemePreference => v === 'system' || v === 'light' || v === 'dark';
@@ -43,4 +47,4 @@ const subscribe = (listener: () => void) => {
 };
 
 export const useThemePreference = (): ThemePreference =>
-  useSyncExternalStore(subscribe, () => current, () => 'system');
+  useSyncExternalStore(subscribe, () => current, () => DEFAULT_PREFERENCE);

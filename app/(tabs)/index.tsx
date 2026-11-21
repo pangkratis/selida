@@ -8,6 +8,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { clearPagedShelfCache, usePagedShelf } from '@/hooks/use-paged-shelf';
 import { logError, reportError } from '@/services/errorLog';
 import { supabase } from '@/services/supabaseConfig';
+import { clearShelfRatingCache } from '@/services/ratings';
 import { getRecommendationPage, invalidateRecommendationsCache } from '@/services/recommendations';
 import { fetchShelfPage } from '@/services/shelves';
 import { logUserActivity } from '@/services/userActivity';
@@ -206,6 +207,7 @@ export default function HomeScreen() {
       invalidateRecommendationsCache(user.uid);
     }
     clearPagedShelfCache();
+    clearShelfRatingCache();
     dynamicPlanCache.clear();
     hintClaimed.current = false;
     setDynamicPlan(null);

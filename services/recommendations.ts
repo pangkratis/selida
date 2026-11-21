@@ -11,10 +11,11 @@ const CACHE_TTL_MS = 10 * 60 * 1000;
 const trendingViewsCache = new Map<string, { data: ScoredBook[]; ts: number }>();
 const recommendationsCache = new Map<string, { data: ScoredBook[]; ts: number }>();
 
-const MAX_RECS_PER_PRIMARY_AUTHOR = 3;
-// Small enough that it only reorders near-ties; relevance decides the rest.
-const JITTER_RANGE = 5;
 const MAX_POOL_SIZE = 250;
+// Recommended is shown in RANDOM order (user, 2026-11-21: relevance order with
+// same-author books side by side felt too curated). The score only decides which
+// books qualify: the best-matching TASTE_MATCH_SIZE of the server's pool.
+const TASTE_MATCH_SIZE = 150;
 const SEEN_RECS_MAX = 50;
 
 const seenRecommendationsMap = new Map<string, string[]>();
@@ -40,40 +41,41 @@ const fetchBooksByIds = async (bookIds: string[]): Promise<Map<string, Book>> =>
     return booksMap;
 };
 
-const applyAuthorDiversity = (books: ScoredBook[], limitCount: number): ScoredBook[] => {
-    const selected: ScoredBook[] = [];
-    const primaryAuthorCounts = new Map<string, number>();
-    const selectedIds = new Set<string>();
-
-    for (const book of books) {
-        if (selected.length >= limitCount) break;
-        const primaryAuthor = book.authors?.[0];
-        const normalizedAuthor = primaryAuthor?.trim().toLowerCase();
-        if (normalizedAuthor && normalizedAuthor !== 'unknown author') {
-            const count = primaryAuthorCounts.get(normalizedAuthor) || 0;
-            if (count >= MAX_RECS_PER_PRIMARY_AUTHOR) continue;
-            primaryAuthorCounts.set(normalizedAuthor, count + 1);
-        }
-        selected.push(book);
-        selectedIds.add(book.id);
-    }
-
-    if (selected.length < limitCount) {
-        for (const book of books) {
-            if (selected.length >= limitCount) break;
-            if (selectedIds.has(book.id)) continue;
-            selected.push(book);
-            selectedIds.add(book.id);
-        }
-    }
-    return selected;
+const authorKey = (book: ScoredBook): string | null => {
+    const a = book.authors?.[0]?.trim().toLowerCase();
+    return a && a !== 'unknown author' ? a : null;
 };
 
-// Jitter first, then cap per author — the other order lets the re-sort undo the cap.
+const shuffle = <T,>(items: T[]): T[] => {
+    const out = [...items];
+    for (let i = out.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+};
+
+// No two neighbours by the same author: when the next book repeats the previous
+// author, swap in the nearest later book by someone else.
+const spreadAuthors = (books: ScoredBook[]): ScoredBook[] => {
+    const out = [...books];
+    for (let i = 1; i < out.length; i++) {
+        const prev = authorKey(out[i - 1]);
+        if (!prev || authorKey(out[i]) !== prev) continue;
+        const j = out.findIndex((b, k) => k > i && authorKey(b) !== prev);
+        if (j === -1) break;
+        [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+};
+
+// The books that match the taste (top TASTE_MATCH_SIZE by score), in a fresh
+// random order each call. No per-author limit (user, 2026-11-21): the shuffle
+// already scatters an author's books; spreadAuthors only breaks up the rare
+// pair that lands side by side.
 const pickFromPool = (pool: ScoredBook[], count: number): ScoredBook[] => {
-    const jittered = pool.map(b => ({ ...b, score: b.score + Math.random() * JITTER_RANGE }));
-    jittered.sort((a, b) => b.score - a.score);
-    return applyAuthorDiversity(jittered, count);
+    const matching = [...pool].sort((a, b) => b.score - a.score).slice(0, TASTE_MATCH_SIZE);
+    return spreadAuthors(shuffle(matching)).slice(0, count);
 };
 
 const mapRpcRow = (row: any): ScoredBook => {
@@ -124,8 +126,8 @@ export const getRecommendationsForUser = async (
     return results;
 };
 
-// Paging needs one fixed order, so the jitter and author cap are applied once
-// per pool and the pages are slices of that list.
+// Paging needs one fixed order, so the shuffle is done once per pool (until the
+// cache expires or Home is pulled to refresh) and the pages are slices of it.
 export const getRecommendationPage = async (
     userId: string,
     offset: number,

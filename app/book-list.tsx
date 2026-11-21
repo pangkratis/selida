@@ -79,12 +79,15 @@ export default function BookListScreen() {
                 if (userStatus && user?.uid) {
                     const { data: rlData, error } = await supabase
                         .from('readingList')
-                        .select('bookId')
+                        .select('*')
                         .eq('userId', user.uid)
-                        .eq('status', userStatus)
-                        // Finished books: most recently finished first (migration_40).
-                        .order(userStatus === 'completed' ? 'completedAt' : 'addedAt', { ascending: false, nullsFirst: false });
+                        .eq('status', userStatus);
                     if (error) throw error;
+                    // Newest first: when the book entered this list (statusChangedAt,
+                    // migration_45), else finish date / save date. Sorted here so it works
+                    // whether or not that column exists yet.
+                    const enteredAt = (r: any) => new Date(r.statusChangedAt ?? r.completedAt ?? r.addedAt ?? 0).getTime();
+                    rlData?.sort((a: any, b: any) => enteredAt(b) - enteredAt(a));
                     const books = await Promise.all(
                         (rlData ?? []).map(async (row: any) => {
                             const { data } = await supabase.from('books').select('*').eq('id', row.bookId).maybeSingle();

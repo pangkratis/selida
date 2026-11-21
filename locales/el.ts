@@ -112,6 +112,8 @@ const el = {
   readerTypeFromPicks: 'Με βάση τα θέματα που διάλεξες. Αλλάζει όσο αποθηκεύεις και τελειώνεις βιβλία.',
   readerTypeEmpty: 'Αποθήκευσε μερικά βιβλία για να δεις τι αναγνώστης είσαι.',
   readerOther: 'Άλλα',
+  readerMixGenres: 'Είδη',
+  readerMixThemes: 'Τι διαβάζεις',
   readerStatPages: 'Σελίδες',
   readerStatTime: 'Χρόνος ανάγνωσης',
   readerStatGenres: 'Είδη',
@@ -140,6 +142,14 @@ const el = {
   bookStartReading: 'Ξεκίνα να διαβάζεις',
   bookMarkFinished: 'Σημείωσε ως τελειωμένο',
   bookRemoveFromList: 'Αφαίρεση',
+  // Ratings
+  ratingPromptTitle: 'Πώς σου φάνηκε;',
+  ratingPromptBody: 'Η βαθμολογία σου μας βοηθά να σου προτείνουμε βιβλία που θα αγαπήσεις.',
+  ratingSkip: 'Παράλειψη',
+  ratingSave: 'Αποθήκευση',
+  ratingYours: 'Η βαθμολογία σου',
+  ratingAverage: '{{average}} · {{count}} βαθμολογίες',
+  ratingStarsLabel: '{{count}} από 5 αστέρια',
 
   // Onboarding
   onboardingSearchPlaceholder: 'Αναζήτηση με τίτλο, συγγραφέα ή ISBN',

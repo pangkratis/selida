@@ -10,9 +10,12 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
 // The reader type itself is chosen and named in the database
-// (get_reader_profile, migration 41; names editable in reader_archetypes /
-// reader_flavours). This card only shows it.
+// (get_reader_profile, migrations 41 + 48; names editable in reader_archetypes /
+// reader_flavours / reader_mood_nouns). This card only shows it.
 const MIX_SLICES = 3;
+// Literature is a catch-all genre: when it is at least this share of the genre
+// mix the bar says nothing, so it shows the reader's themes instead.
+const LITERATURE_DOMINANT = 0.7;
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -48,18 +51,27 @@ export default function ReaderProfileCard({ refreshKey }: Props) {
         } : null;
         const moods = (profile.moods ?? []).map(m => isGreek ? m.label_el : m.label_en);
 
-        // Genre mix: top slices + "other", as shares of the total score.
-        const total = profile.genres.reduce((sum, g) => sum + (g.score ?? 0), 0);
+        // Mix bar: top slices + "other", as shares of the total score. Genres
+        // normally; themes when Literature swamps the genres.
+        const genreTotal = profile.genres.reduce((sum, g) => sum + (g.score ?? 0), 0);
+        const top = profile.genres[0];
+        const themes = profile.themes ?? [];
+        const showThemes = fromBooks && genreTotal > 0 && top?.slug === 'literature'
+            && (top.score ?? 0) / genreTotal >= LITERATURE_DOMINANT && themes.length >= 2;
+        const items = showThemes
+            ? themes.map(th => ({ key: th.slug, label: isGreek ? th.label_el : th.label_en, score: th.score ?? 0 }))
+            : profile.genres.map(g => ({ key: g.slug, label: isGreek ? g.name_el : g.name_en, score: g.score ?? 0 }));
+        const total = items.reduce((sum, it) => sum + it.score, 0);
         const slices = fromBooks && total > 0
-            ? profile.genres.slice(0, MIX_SLICES).map((g, i) => ({
-                key: g.slug,
-                label: isGreek ? g.name_el : g.name_en,
-                share: (g.score ?? 0) / total,
+            ? items.slice(0, MIX_SLICES).map((it, i) => ({
+                key: it.key,
+                label: it.label,
+                share: it.score / total,
                 color: AccentPalette[i % AccentPalette.length],
             }))
             : [];
         const other = 1 - slices.reduce((sum, s) => sum + s.share, 0);
-        return { fromBooks, type, moods, slices, other };
+        return { fromBooks, type, moods, slices, other, showThemes };
     }, [profile, isGreek]);
 
     if (!profile || !view) return null;
@@ -117,6 +129,9 @@ export default function ReaderProfileCard({ refreshKey }: Props) {
 
                         {view.slices.length > 0 && (
                             <View style={{ marginTop: 16 }}>
+                                <ThemedText style={{ fontSize: 12.5, fontWeight: '600', fontFamily: roundedFont('600'), color: theme.secondary, marginBottom: 8 }}>
+                                    {view.showThemes ? t('readerMixThemes') : t('readerMixGenres')}
+                                </ThemedText>
                                 <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', backgroundColor: track, gap: 2 }}>
                                     {view.slices.map(s => (
                                         <View key={s.key} style={{ flex: s.share, backgroundColor: s.color }} />

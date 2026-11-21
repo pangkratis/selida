@@ -112,6 +112,8 @@ const en = {
   readerTypeFromPicks: 'Based on the topics you picked. It changes as you save and finish books.',
   readerTypeEmpty: 'Save a few books to find out what kind of reader you are.',
   readerOther: 'Other',
+  readerMixGenres: 'Genres',
+  readerMixThemes: 'What you read about',
   readerStatPages: 'Pages read',
   readerStatTime: 'Reading time',
   readerStatGenres: 'Genres',
@@ -140,6 +142,14 @@ const en = {
   bookStartReading: 'Start reading',
   bookMarkFinished: 'Mark as finished',
   bookRemoveFromList: 'Remove from List',
+  // Ratings
+  ratingPromptTitle: 'How was it?',
+  ratingPromptBody: 'Your rating helps us suggest books you will love.',
+  ratingSkip: 'Skip',
+  ratingSave: 'Save',
+  ratingYours: 'Your rating',
+  ratingAverage: '{{average}} · {{count}} ratings',
+  ratingStarsLabel: '{{count}} out of 5 stars',
 
   // Onboarding
   onboardingSearchPlaceholder: 'Search by title, author, ISBN',

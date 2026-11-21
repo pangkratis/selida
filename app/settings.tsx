@@ -61,6 +61,17 @@ function Section({ label, children }: { label: string; children: React.ReactNode
 
 /* ── Row ─────────────────────────────────────────────────────────── */
 
+// Value line under a Row's label (display name, email, country).
+function RowSubtitle({ children }: { children: React.ReactNode }) {
+    const colorScheme = useColorScheme() ?? 'light';
+    const theme = Colors[colorScheme];
+    return (
+        <ThemedText style={{ fontSize: 14, color: theme.secondary, fontFamily: roundedFont('400'), marginTop: 2 }} numberOfLines={2}>
+            {children}
+        </ThemedText>
+    );
+}
+
 function Row({
     icon,
     iconColor,
@@ -70,11 +81,14 @@ function Row({
     destructive = false,
     last = false,
     rightSlot,
+    subtitle,
 }: {
     icon: keyof typeof Ionicons.glyphMap;
     iconColor: string;
     label: string;
     value?: string;
+    // Shown on its own line under the label, for values too long to sit beside it.
+    subtitle?: React.ReactNode;
     onPress?: () => void;
     destructive?: boolean;
     last?: boolean;
@@ -108,15 +122,17 @@ function Row({
                 <Ionicons name={icon} size={17} color={iconColor} />
             </View>
 
-            <ThemedText style={{
-                flex: 1,
-                fontSize: 15,
-                fontWeight: '600',
-                fontFamily: roundedFont('600'),
-                color: destructive ? theme.error : theme.text,
-            }} numberOfLines={1}>
-                {label}
-            </ThemedText>
+            <View style={{ flex: 1 }}>
+                <ThemedText style={{
+                    fontSize: 15,
+                    fontWeight: '600',
+                    fontFamily: roundedFont('600'),
+                    color: destructive ? theme.error : theme.text,
+                }} numberOfLines={1}>
+                    {label}
+                </ThemedText>
+                {subtitle}
+            </View>
 
             {rightSlot ?? (
                 <>
@@ -423,43 +439,40 @@ export default function SettingsScreen() {
                         iconColor={AccentPalette[1]}
                         label={t('settingsDisplayName')}
                         onPress={handleEditName}
+                        subtitle={
+                            editingName ? (
+                                <TextInput
+                                    ref={nameInputRef}
+                                    value={nameValue}
+                                    onChangeText={setNameValue}
+                                    onSubmitEditing={handleSaveName}
+                                    returnKeyType="done"
+                                    autoCorrect={false}
+                                    style={{
+                                        fontSize: 14,
+                                        color: theme.text,
+                                        fontFamily: roundedFont('500'),
+                                        marginTop: 4,
+                                        paddingVertical: 2,
+                                        borderBottomWidth: 1.5,
+                                        borderBottomColor: AccentPalette[1],
+                                    }}
+                                />
+                            ) : (
+                                <RowSubtitle>{user.displayName ?? '—'}</RowSubtitle>
+                            )
+                        }
                         rightSlot={
                             editingName ? (
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, justifyContent: 'flex-end' }}>
-                                    <TextInput
-                                        ref={nameInputRef}
-                                        value={nameValue}
-                                        onChangeText={setNameValue}
-                                        onSubmitEditing={handleSaveName}
-                                        returnKeyType="done"
-                                        autoCorrect={false}
-                                        style={{
-                                            fontSize: 14,
-                                            color: theme.text,
-                                            fontFamily: roundedFont('500'),
-                                            textAlign: 'right',
-                                            minWidth: 80,
-                                            maxWidth: 140,
-                                            borderBottomWidth: 1.5,
-                                            borderBottomColor: AccentPalette[1],
-                                            paddingBottom: 2,
-                                        }}
-                                    />
-                                    {savingName ? (
-                                        <ActivityIndicator size="small" color={AccentPalette[1]} />
-                                    ) : (
-                                        <TouchableOpacity onPress={handleSaveName}>
-                                            <Ionicons name="checkmark-circle" size={22} color={AccentPalette[3]} />
-                                        </TouchableOpacity>
-                                    )}
-                                </View>
+                                savingName ? (
+                                    <ActivityIndicator size="small" color={AccentPalette[1]} />
+                                ) : (
+                                    <TouchableOpacity onPress={handleSaveName} hitSlop={8}>
+                                        <Ionicons name="checkmark-circle" size={22} color={AccentPalette[3]} />
+                                    </TouchableOpacity>
+                                )
                             ) : (
-                                <>
-                                    <ThemedText style={{ fontSize: 14, color: theme.secondary, fontFamily: roundedFont('400') }}>
-                                        {user.displayName ?? '—'}
-                                    </ThemedText>
-                                    <Ionicons name="chevron-forward" size={16} color={theme.secondary} />
-                                </>
+                                <Ionicons name="chevron-forward" size={16} color={theme.secondary} />
                             )
                         }
                     />
@@ -468,7 +481,7 @@ export default function SettingsScreen() {
                         icon="mail-outline"
                         iconColor={AccentPalette[0]}
                         label={t('settingsEmail')}
-                        value={user.email ?? '—'}
+                        subtitle={<RowSubtitle>{user.email ?? '—'}</RowSubtitle>}
                     />
                     {/* Country */}
                     <Row
@@ -477,17 +490,13 @@ export default function SettingsScreen() {
                         label={t('settingsCountry')}
                         onPress={() => setCountryPickerVisible(true)}
                         last
-                        rightSlot={
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                {countryData && (
-                                    <ThemedText style={{ fontSize: 16 }}>{countryData.flag}</ThemedText>
-                                )}
-                                <ThemedText style={{ fontSize: 14, color: theme.secondary, fontFamily: roundedFont('400') }}>
-                                    {countryData?.name ?? (user as any)?.country ?? '—'}
-                                </ThemedText>
-                                <Ionicons name="chevron-forward" size={16} color={theme.secondary} />
-                            </View>
+                        subtitle={
+                            <RowSubtitle>
+                                {countryData ? `${countryData.flag}  ` : ''}
+                                {countryData?.name ?? (user as any)?.country ?? '—'}
+                            </RowSubtitle>
                         }
+                        rightSlot={<Ionicons name="chevron-forward" size={16} color={theme.secondary} />}
                     />
                 </Section>
 

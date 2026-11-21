@@ -2,32 +2,35 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { useWindowDimensions, View } from 'react-native';
+import { Easing, Platform, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HapticTab } from '@/components/haptic-tab';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { TabOutlineIcon, TabOutlineName } from '@/components/ui/tab-outline-icon';
 import { getTabBarIslandWidth, TAB_BAR_ISLAND_GAP, TAB_BAR_ISLAND_HEIGHT } from '@/constants/tab-bar';
 import { AccentPalette, Colors, mixHex } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 /**
- * Every tab always shows its own accent color, so the bar stays readable in
- * dark mode (the old grey inactive icons nearly vanished on the dark surface).
  * The focused tab is a solid accent circle with a white filled glyph; the
- * others show their outline glyph in a slightly muted version of their color.
+ * others show a bold outline glyph in the theme's grey icon color (`theme.icon`, softer than
+ * the text color, which looked harsh in bold). Bold: SF Symbols weight on iOS, our own SVG
+ * outlines elsewhere (Ionicons' outline font has a fixed thin stroke).
  * A plain background + borderRadius renders the same on iOS and Android (the
  * old iOS-only inset `boxShadow` capsule was what Android drew as a square).
  */
 function TabIcon({ name, filledName, focused, accent }: {
-  name: React.ComponentProps<typeof IconSymbol>['name'];
+  name: TabOutlineName;
   filledName: React.ComponentProps<typeof IconSymbol>['name'];
   focused: boolean;
   accent: string;
 }) {
   const colorScheme = useColorScheme() ?? 'light';
   const theme = Colors[colorScheme];
-  const muted = mixHex(theme.surface, accent, colorScheme === 'dark' ? 0.78 : 0.7);
+  // Light: the theme's icon grey. Dark: that grey pulled 60% toward the text
+  // color (≈ #C9D3C9), a soft off-white — plain grey read too dim on the dark bar.
+  const inactive = colorScheme === 'dark' ? mixHex(theme.icon, theme.text, 0.6) : theme.icon;
 
   return (
     <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
@@ -37,7 +40,13 @@ function TabIcon({ name, filledName, focused, accent }: {
       {focused && (
         <View style={{ position: 'absolute', width: 44, height: 44, borderRadius: 22, backgroundColor: accent }} />
       )}
-      <IconSymbol size={focused ? 22 : 24} name={focused ? filledName : name} color={focused ? '#fff' : muted} />
+      {focused ? (
+        <IconSymbol size={22} name={filledName} color="#fff" />
+      ) : Platform.OS === 'ios' ? (
+        <IconSymbol size={24} name={name} color={inactive} weight="semibold" />
+      ) : (
+        <TabOutlineIcon size={24} name={name} color={inactive} />
+      )}
     </View>
   );
 }
@@ -123,6 +132,7 @@ export default function TabLayout() {
   const { t } = useTranslation();
   const colorScheme = useColorScheme();
   const theme = Colors[colorScheme ?? 'light'];
+  const { width: screenWidth } = useWindowDimensions();
 
   return (
     <Tabs
@@ -131,6 +141,26 @@ export default function TabLayout() {
         tabBarActiveTintColor: theme.tint,
         tabBarInactiveTintColor: theme.tabIconDefault,
         headerShown: false,
+        // Switching tabs slides whole pages, like a pager: the new screen comes
+        // in from the side of the tapped tab and pushes the old one out. Each
+        // screen's progress is -1 (left of the active tab), 0 (active) or 1
+        // (right); only the two screens involved animate (a skipped middle tab
+        // jumps without moving, so it never sweeps across the screen).
+        sceneStyleInterpolator: ({ current }) => ({
+          sceneStyle: {
+            backgroundColor: theme.background,
+            transform: [{
+              translateX: current.progress.interpolate({
+                inputRange: [-1, 0, 1],
+                outputRange: [-screenWidth, 0, screenWidth],
+              }),
+            }],
+          },
+        }),
+        transitionSpec: {
+          animation: 'timing',
+          config: { duration: 650, easing: Easing.out(Easing.cubic) },
+        },
       }}>
       <Tabs.Screen
         name="index"

@@ -39,7 +39,8 @@ export default function ExploreScreen() {
   const [recentlyViewed, setRecentlyViewed] = useState<Book[]>([]);
   const inputRef = useRef<TextInput>(null);
 
-  const accent = AccentPalette[1];
+  // Explore's own color, the same purple as its tab in the navbar.
+  const accent = AccentPalette[4];
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY)
@@ -271,6 +272,15 @@ export default function ExploreScreen() {
           )}
         </ScrollView>
 
+        {/* Top fade: solid behind the status bar, then a short fade, so content
+            scrolled up doesn't run under the clock/battery icons. */}
+        <LinearGradient
+          colors={[theme.background, theme.background, toTransparent(theme.background)]}
+          locations={[0, insets.top / (insets.top + TOP_FADE), 1]}
+          pointerEvents="none"
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + TOP_FADE }}
+        />
+
         <LinearGradient
           colors={[toTransparent(theme.background), theme.background]}
           locations={[0, 0.8]}
@@ -283,6 +293,9 @@ export default function ExploreScreen() {
     </SafeAreaView>
   );
 }
+
+// Height (dp) of the fade below the status bar.
+const TOP_FADE = 28;
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
