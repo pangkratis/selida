@@ -1854,6 +1854,14 @@ to show the audit's original findings; don't take "None of #0c is fixed yet" abo
 ---
 
 ## Play Store Deployment (started 2026-09-21)
+- **Optional portrait feature (2026-11-21)**: Play Console blocked review — "Required hardware
+  feature declarations… android.hardware.screen.portrait affects Phone, Tablet, Desktop, and
+  Android XR users". Cause: `"orientation": "portrait"` (unchanged since the initial commit) makes
+  Android imply that feature as required; Google started enforcing it. Fix: config plugin
+  `plugins/with-optional-portrait.js` (listed in app.json plugins) adds
+  `<uses-feature android:name="android.hardware.screen.portrait" android:required="false"/>`;
+  checked with `npx expo config --type introspect`. App stays portrait-locked on phones. Needs a
+  new EAS build (versionCode auto-increments: appVersionSource remote + autoIncrement).
 
 ### First preview build crashed on launch — NoSuchMethodError (fixed 2026-09-21)
 Root cause: `expo-localization` was declared `"^56.0.6"` in package.json — a real, published,
