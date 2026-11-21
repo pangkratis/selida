@@ -1,0 +1,164 @@
+components/horizontal-book-shelf.tsx
+  s_bb5456d34938de::t_41bb8f0f7fdb68 24,26-27
+  s_bb5456d34938de::t_719a66dfb3b77d 159-169,171-177
+  s_d6d65f87308408::t_8e4710e9113539 179
+  s_bb5456d34938de::t_d9a9684b9e083a 81-92,94,97-109
+  s_bb5456d34938de::t_482145c4695942 7,78-79,156,195-202,204-209,256-278
+  s_bb5456d34938de::t_398ca69b0fe851 147
+  s_d6d65f87308408::t_d169cecc0bc708 10,145
+  s_bb5456d34938de::t_c3e413a5afbe7d 1,8,203
+  s_bb5456d34938de::t_e0a598dde2f56a 65-72,74-76
+  s_bb5456d34938de::t_18409c29102a5d 146
+  s_d6d65f87308408::t_58b677b0c90105 140,188
+  s_d6d65f87308408::t_6fc5224e4479f2 19-21
+  s_bb5456d34938de::t_aaf27a9710eb1b 73,170
+  s_bb5456d34938de::t_3f4fa7912c8e31 11
+  s_d6d65f87308408::t_713252604b9d06 15-18,22-23,37-38,60-64,77,80,138,141,158,178,180-187,189-194,210-213,216,279-287
+  s_bb5456d34938de::t_4c4a83f63e066e 25
+services/ratings.ts
+  s_bb5456d34938de::t_1040d37d8f01b5 2,26-42,46-48,52-91,95,99-105,108-111
+  s_bb5456d34938de::t_f7bdb5e0182062 1,43-45,49-51,106-107,112
+  s_bb5456d34938de::t_8174a39325d8e5 92-94,96-98
+  s_d6d65f87308408::t_97cb0d741bb8cd 3-8,10-25,113
+  s_d6d65f87308408::t_7e75d6d5c78f31 9
+supabase/functions/embed-books/index.ts
+  s_d6d65f87308408::t_e8929a473ed193 1-113
+app/(tabs)/explore.tsx
+  s_bb5456d34938de::t_72d817ae685603 275-283,297-298
+  s_bb5456d34938de::t_4ed9e714b5fce3 42-43
+  s_bb5456d34938de::t_5dd8c501bf7a17 299
+sql/migration_47_book_ratings_batch.sql
+  s_bb5456d34938de::t_aaa98aa77524fc 1-49
+app/settings.tsx
+  s_bb5456d34938de::t_6b4a8cc5a84c16 64-74,462,484,493-497,499
+  s_bb5456d34938de::t_977555e3f780bf 84,90-91,125-135,442-461,463-464,467-473,475
+sql/migration_46_star_ratings.sql
+  s_d6d65f87308408::t_d217634a482902 1-717
+components/ui/tab-outline-icon.tsx
+  s_bb5456d34938de::t_79c0b534e99760 1-3,7-8,10-38
+  s_bb5456d34938de::t_5c6624e8d1c7f1 4-6
+  s_bb5456d34938de::t_56f0978dc5e1b7 9
+services/theme-preference.ts
+  s_bb5456d34938de::t_e20c91a20b145b 11-15,50
+.claude/memory/project-state.md
+  s_d6d65f87308408::t_f37e1751d2431a 170-174,193-196
+  s_bb5456d34938de::t_4cfa365e03d5af 165-166
+  s_bb5456d34938de::t_b44ac32f77f9b9 710-711,715
+  s_bb5456d34938de::t_4ed9e714b5fce3 66
+  s_bb5456d34938de::t_5c6624e8d1c7f1 1980
+  s_d6d65f87308408::t_cf5faf710491d8 252-269
+  s_bb5456d34938de::t_c3e413a5afbe7d 128,147-149
+  s_d6d65f87308408::t_2966dd6a04744b 246-249,289
+  s_d6d65f87308408::t_4c5a30dfc44aaa 164
+  s_bb5456d34938de::t_64d41e801ae3a0 141-146,152-153
+  s_bb5456d34938de::t_7238ed6facb7fb 175-184,192
+  s_d6d65f87308408::t_a4056071b263bc 303-308
+  s_d6d65f87308408::t_563a20e6dc8367 163,167-169,197
+  s_d6d65f87308408::t_ff58c696e14706 270-287
+  s_bb5456d34938de::t_f00b2812069997 327-341,355
+  s_bb5456d34938de::t_7105f1843fde01 1979
+  s_d6d65f87308408::t_fefefcc244b23d 161
+  s_d6d65f87308408::t_1e83744c72c262 155-160,162
+  s_bb5456d34938de::t_ebc7b62d8910c6 937-941
+  s_bb5456d34938de::t_1acc9ed80c86c7 474-475
+  s_bb5456d34938de::t_8ff8759ecdf45d 185-191
+  s_d6d65f87308408::t_9a061db79ef6c6 115-127,129-135,154
+  s_bb5456d34938de::t_fa38add190735a 67
+  s_d6d65f87308408::t_c7600360b26315 198-201
+  s_d6d65f87308408::t_af59a8461715fc 233-245,250-251
+  s_bb5456d34938de::t_982900f7750a1d 706-709,712-714,716-717
+  s_bb5456d34938de::t_a670bb2d01eec4 342-354
+  s_bb5456d34938de::t_63d75313b3dccb 471-473
+  s_bb5456d34938de::t_c33f863d6f5dd9 136-140,150-151
+  s_d6d65f87308408::t_49fef3ab286729 288,290-302,309
+app/book-details.tsx
+  s_d6d65f87308408::t_a0474a9fa3138a 1-2,9,42-43,46-63,142,271-280,338-342,344-345,432-438,459-460,462
+  s_d6d65f87308408::t_cd901229b1380d 343
+  s_d6d65f87308408::t_80df541eed737b 461
+components/rating-prompt.tsx
+  s_d6d65f87308408::t_97cb0d741bb8cd 1-60
+constants/types.ts
+  s_d6d65f87308408::t_5956b0b2467681 11-12
+services/recommendations.ts
+  s_bb5456d34938de::t_40cddcff48d987 15-18,44-53,55-56,58-67,69,72,77,129-130
+  s_bb5456d34938de::t_b44ac32f77f9b9 73-75,78
+sql/migration_48_reader_type_moods.sql
+  s_bb5456d34938de::t_85709a9e695b41 1-301
+services/reader-profile.ts
+  s_bb5456d34938de::t_b22ca1e2eaeb82 23-24,30,37-38,51
+sql/migration_43_book_embeddings.sql
+  s_d6d65f87308408::t_51cbe64a0f15e9 1-9,12,15-43,45-54,57-68,70-77,82-100,103-104,115-119,122-123,129,136-199,201-211
+  s_d6d65f87308408::t_2630d94e5bd519 79-80,105-107,110-114,120-121,124-125,127-128,130-135
+  s_d6d65f87308408::t_9f4c8c368f31d6 13-14,81,108-109,126
+  s_d6d65f87308408::t_762d1a87ca2953 55-56,78,101-102
+  s_d6d65f87308408::t_2eadef58e3deea 69
+  s_d6d65f87308408::t_6a0acbd6497a87 10-11,44,200
+app/book-list.tsx
+  s_d6d65f87308408::t_5956b0b2467681 82,84,86-90
+components/reader-profile-card.tsx
+  s_bb5456d34938de::t_b22ca1e2eaeb82 13-14,16-18,54-64,66-69,74,132-134
+locales/el.ts
+  s_d6d65f87308408::t_97cb0d741bb8cd 145-152
+  s_bb5456d34938de::t_b22ca1e2eaeb82 115-116
+supabase/config.toml
+  s_d6d65f87308408::t_f562199d9aa18f 457-458
+  s_d6d65f87308408::t_1d58bfbcbf418e 456
+app/(tabs)/index.tsx
+  s_bb5456d34938de::t_4ff8e460a23480 11,210
+sql/migration_45_reading_list_status_changed_at.sql
+  s_d6d65f87308408::t_f5ba5b43c9baa7 1-36
+locales/en.ts
+  s_bb5456d34938de::t_b22ca1e2eaeb82 115-116
+  s_d6d65f87308408::t_97cb0d741bb8cd 145-152
+sql/migration_44b_embeddings_in_recommendations.sql
+  s_d6d65f87308408::t_a47bcb72556a42 176-177,195-196,209
+  s_d6d65f87308408::t_098a2845997bbe 80-84
+  s_d6d65f87308408::t_08a74c1f66aaaa 19-21,50-71,200,573
+  s_d6d65f87308408::t_062b80b8304fa2 210-211,697-715
+  s_d6d65f87308408::t_00d098076d16c9 1-18,22-49,72-79,85-115,119-175,178-187,191-194,197-199,201-208,212-215,220-257,260-263,265-572,574-637,640-696
+  s_d6d65f87308408::t_cef9361a018fa6 116-118,188-190,216-219,258-259,264,638-639
+app/(tabs)/profile.tsx
+  s_d6d65f87308408::t_0a7d80a1bdad8a 9,14,113-114,251,461-471
+  s_bb5456d34938de::t_fa38add190735a 441-448
+  s_d6d65f87308408::t_046dc445567500 394,396
+  s_d6d65f87308408::t_5956b0b2467681 138-140,183-190
+  s_bb5456d34938de::t_ace53faded842c 472
+components/star-rating.tsx
+  s_bb5456d34938de::t_c3e413a5afbe7d 6
+  s_d6d65f87308408::t_97cb0d741bb8cd 1-5,7-18,20-37
+  s_d6d65f87308408::t_df637eb3476a33 19
+app/(tabs)/_layout.tsx
+  s_bb5456d34938de::t_5c6624e8d1c7f1 46
+  s_bb5456d34938de::t_c19f97c3e4a522 10,19,24,43-45,47,49
+  s_bb5456d34938de::t_7105f1843fde01 5,135,144-161,163
+  s_bb5456d34938de::t_9bd93b4b7d4678 17-18
+  s_bb5456d34938de::t_ccd3ec5cd2526f 31-33,48
+  s_bb5456d34938de::t_06dff6b224c271 162
+sql/migration_44a_embedding_index.sql
+  s_d6d65f87308408::t_9893cc43e06149 1-5,8-14,16-20
+  s_d6d65f87308408::t_abc073eb9fd601 6-7,15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.15",
+  "base_commit_sha": "7cc2e065425bca3cf547496ec54eb90a8c8471ba",
+  "prompts": {},
+  "sessions": {
+    "s_bb5456d34938de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3c789b91-1592-4402-942e-b2cbac6778fd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "pangkratispapounidis <pangkratis.papounidis@instashop.ae>"
+    },
+    "s_d6d65f87308408": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c55f5ad6-63be-43de-8c10-c7691d946601",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "pangkratispapounidis <pangkratis.papounidis@instashop.ae>"
+    }
+  }
+}
