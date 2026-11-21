@@ -1,0 +1,23 @@
+.claude/memory/project-state.md
+  s_bb5456d34938de::t_a3d7a76cbf108e 1857-1864
+app.json
+  s_bb5456d34938de::t_35881bc858ed83 56-57
+plugins/with-optional-portrait.js
+  s_bb5456d34938de::t_5a3834ec8fef98 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.15",
+  "base_commit_sha": "a26f00181b0d675e756e017ac653833dee680f67",
+  "prompts": {},
+  "sessions": {
+    "s_bb5456d34938de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3c789b91-1592-4402-942e-b2cbac6778fd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "pangkratispapounidis <pangkratis.papounidis@instashop.ae>"
+    }
+  }
+}
