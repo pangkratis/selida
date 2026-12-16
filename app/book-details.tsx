@@ -1,30 +1,34 @@
 import RatingPrompt from '@/components/rating-prompt';
 import StarRating, { STAR_COLOR } from '@/components/star-rating';
 import { ThemedText } from '@/components/themed-text';
-import { AccentPalette, clamp, Colors, Spacing, mixHex, roundedFont } from '@/constants/theme';
+import { caps } from '@/constants/text';
+import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/ui/icon-button';
+import { ListRow } from '@/components/ui/list-row';
+import { SectionHeader } from '@/components/ui/section-header';
+import HorizontalBookShelf from '@/components/horizontal-book-shelf';
+import { getBookType } from '@/constants/book-types';
+import { BOOK_DETAILS_ICONS_3D, GENRE_ICONS_3D, Icons3D } from '@/constants/icons3d';
+import { BorderRadius, clamp, Colors, Elevation, Spacing, mixHex, Overline } from '@/constants/theme';
 import { Book } from '@/constants/types';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { BookTag, fetchBookTags, groupTags, tagLabel } from '@/services/book-tags';
 import { logError } from '@/services/errorLog';
 import { BookRating, MIN_RATINGS_TO_SHOW, fetchBookRating, setMyRating } from '@/services/ratings';
+import { fetchShelfPage } from '@/services/shelves';
 import { supabase } from '@/services/supabaseConfig';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { logUserActivity } from '../services/userActivity';
 import { useSession } from './ctx';
 
 type BookGenre = { slug: string; name_en: string; name_el: string };
-
-// On Android a pill sized to its text could break the text at a space and hide
-// the second line even though the pill was wide enough ("Αμερικανική πεζογραφία"
-// showed as "Αμερικανική"). Non-breaking spaces rule that out. Labels longer
-// than this are wider than a row anyway, so they keep normal spaces and wrap.
-const CHIP_NO_WRAP_MAX = 40;
 
 export default function BookDetailsScreen() {
     const { t, i18n } = useTranslation();
@@ -33,6 +37,7 @@ export default function BookDetailsScreen() {
     const { user } = useSession();
     const colorScheme = useColorScheme() ?? 'light';
     const theme = Colors[colorScheme];
+    const elevation = Elevation[colorScheme];
 
     const book: Book = params.book ? JSON.parse(params.book as string) : null;
     const [status, setStatus] = useState<string | null>(null);
@@ -41,7 +46,11 @@ export default function BookDetailsScreen() {
     const [tags, setTags] = useState<BookTag[]>([]);
     const [rating, setRating] = useState<BookRating | null>(null);
     const [ratingPromptOpen, setRatingPromptOpen] = useState(false);
+    const [shelfSheetOpen, setShelfSheetOpen] = useState(false);
     const { width } = useWindowDimensions();
+    // Discovery shelves at the bottom: the author's other books, and books like this one.
+    const [authorBooks, setAuthorBooks] = useState<Book[]>([]);
+    const [similarBooks, setSimilarBooks] = useState<Book[]>([]);
 
     // Average (all editions) + the reader's own rating. Refetched after a change.
     const loadRating = async (bookId: string) => {
@@ -112,6 +121,29 @@ export default function BookDetailsScreen() {
             .then(setTags)
             .catch(e => void logError(e, 'book-details/fetchBookTags'));
     }, [book?.id]);
+
+    // Author shelf: first author's other books. Similar shelf: the book's first subcategory
+    // (most specific), else its primary genre — same RPC as the Home shelves.
+    const firstAuthor = book?.authors?.[0] ?? null;
+    const similarKind: 'subcategory' | 'genre' | null = book?.subcategories?.[0] ? 'subcategory' : genres[0] ? 'genre' : null;
+    const similarKey = book?.subcategories?.[0] ?? genres[0]?.slug ?? null;
+    useEffect(() => {
+        if (!book?.id || !firstAuthor) return;
+        fetchShelfPage('author', firstAuthor, 0, 12, book.id)
+            .then(setAuthorBooks)
+            .catch(e => void logError(e, 'book-details/authorShelf'));
+    }, [book?.id, firstAuthor]);
+    useEffect(() => {
+        if (!book?.id || !similarKind || !similarKey) return;
+        fetchShelfPage(similarKind, similarKey, 0, 12, book.id)
+            .then(rows => setSimilarBooks(rows.filter(b => !b.authors?.includes(firstAuthor ?? ''))))
+            .catch(e => void logError(e, 'book-details/similarShelf'));
+    }, [book?.id, similarKind, similarKey, firstAuthor]);
+
+    const openBook = (b: Book) => {
+        if (user?.uid) void logUserActivity(user.uid, b.id, 'view_details', 'book_details_shelf');
+        router.push({ pathname: '/book-details', params: { book: JSON.stringify(b) } });
+    };
 
     if (!book) {
         return (
@@ -188,22 +220,44 @@ export default function BookDetailsScreen() {
 
     /* ── Derived display values ──────────────────────────────────── */
 
-    const accentIndex = Math.abs((book.title || '').split('').reduce((sum, ch) => sum + ch.charCodeAt(0), 0)) % AccentPalette.length;
-    const accent = AccentPalette[accentIndex];
-
-    // One button that moves the book forward through the lists. Removing is a
-    // separate link, so a book in Wishlist or Reading can be dropped without
-    // first being pushed through every later list.
-    const nextStep = (() => {
-        if (status === 'wishlist') return { label: t('bookStartReading'), icon: 'book' as const, color: theme.tabReading, next: 'reading' as const };
-        if (status === 'reading') return { label: t('bookMarkFinished'), icon: 'checkmark-circle' as const, color: theme.tabFinished, next: 'completed' as const };
-        if (status === 'completed') return { label: t('bookRemoveFromList'), icon: 'trash-outline' as const, color: theme.error, next: null };
-        return { label: t('bookSaveToWishlist'), icon: 'heart' as const, color: accent, next: 'wishlist' as const };
+    // The three lists, with the same clay icons as the Profile shelves.
+    const statusOptions = [
+        { key: 'wishlist' as const, label: t('bookStatusWishlist'), caption: t('bookInWishlist'), image: Icons3D.heart },
+        { key: 'reading' as const, label: t('bookStatusReading'), caption: t('bookInReading'), image: Icons3D.books },
+        { key: 'completed' as const, label: t('bookStatusFinished'), caption: t('bookInFinished'), image: Icons3D.check },
+    ];
+    // Soft green split button (owner, 2026-12-16: the solid green was too strong): a light
+    // primary tint with dark green text in light mode, a deeper tint with light green text in dark.
+    const ctaFill = mixHex(theme.surface, theme.primary, colorScheme === 'dark' ? 0.24 : 0.16);
+    const ctaText = colorScheme === 'dark' ? theme.primaryLight : theme.primaryDark;
+    const currentStatus = statusOptions.find(o => o.key === status) ?? null;
+    // The split button's main action: the next step. A finished book has none (only "Change list").
+    const primaryAction = (() => {
+        if (!status) return { label: t('bookSaveToWishlist'), icon: 'heart-outline' as const, next: 'wishlist' as const };
+        if (status === 'wishlist') return { label: t('bookStartReading'), icon: 'book-outline' as const, next: 'reading' as const };
+        if (status === 'reading') return { label: t('bookMarkFinished'), icon: 'checkmark' as const, next: 'completed' as const };
+        return null;
     })();
 
-    const heroTint = mixHex(theme.background, accent, colorScheme === 'dark' ? 0.12 : 0.08);
+    // What kind of book: the same 18pt clay icon + muted label as the Home Recommended card.
+    // Falls back to the primary genre from the taxonomy when the subjects match no type.
+    const bookType = getBookType(book);
+    const typeLine = bookType
+        ? { icon: bookType.icon, label: isGreekLang(i18n.language) ? bookType.el : bookType.en }
+        : genres[0]
+            ? { icon: GENRE_ICONS_3D[genres[0].slug] ?? Icons3D.books, label: isGreekLang(i18n.language) ? genres[0].name_el : genres[0].name_en }
+            : null;
 
-    const isGreek = i18n.language.startsWith('el');
+    const stats: { key: string; value: string; label: string }[] = [
+        rating && rating.average != null && rating.count >= MIN_RATINGS_TO_SHOW
+            ? { key: 'rating', value: rating.average.toFixed(1), label: t('bookStatRatings', { count: rating.count }) } : null,
+        book.pageCount ? { key: 'pages', value: String(book.pageCount), label: t('bookStatPages') } : null,
+        book.publishedYear ? { key: 'year', value: String(book.publishedYear), label: t('bookStatYear') } : null,
+    ].filter((v): v is { key: string; value: string; label: string } => !!v);
+    const languageInStats = stats.length < 3 && !!book.language;
+    if (languageInStats) stats.push({ key: 'lang', value: book.language!.toUpperCase(), label: t('bookStatLanguage') });
+
+    const isGreek = isGreekLang(i18n.language);
     const grouped = groupTags(tags);
     const tagRows = [
         { key: 'mood', label: t('bookTagsMood'), tags: grouped.mood },
@@ -212,17 +266,23 @@ export default function BookDetailsScreen() {
         { key: 'storytelling', label: t('bookTagsStyle'), tags: grouped.storytelling },
     ].filter(row => row.tags.length > 0);
     const hasTags = tagRows.length > 0 || grouped.setting.length > 0 || grouped.trueStory;
-    const tagTint = mixHex(theme.surface, accent, colorScheme === 'dark' ? 0.22 : 0.12);
 
-    // Hero cover: clamped to screen width rather than a bare fixed size — at a
-    // flat 140px it's ~44% of a small phone's width but only ~33% of a large
-    // phone's, visibly shrinking/growing the hero's prominence at the extremes.
-    // Bounded so it still reads as a normal book-cover thumbnail either way.
+    // Details: plain label/value rows (they replace the genre and subject chips).
+    const detailRows = [
+        genres.length > 0 ? { key: 'genre', label: t('bookGenre'), value: genres.map(g => isGreek ? g.name_el : g.name_en).join(' · ') } : null,
+        book.subcategories?.length ? { key: 'subjects', label: t('bookSubjects'), value: book.subcategories.join(' · ') } : null,
+        book.publisher ? { key: 'publisher', label: t('bookPublisher'), value: book.publisher } : null,
+        book.language && !languageInStats ? { key: 'lang', label: t('bookStatLanguage'), value: book.language.toUpperCase() } : null,
+        book.isbn ? { key: 'isbn', label: t('bookIsbn'), value: book.isbn } : null,
+    ].filter((r): r is { key: string; label: string; value: string } => !!r);
+
+    // Hero cover: clamped to screen width so it reads the same on small and large phones.
     const coverWidth = clamp(120, width * 0.38, 160);
-    const coverHeight = coverWidth * 1.5; // matches the fixed 140x210 (2:3) aspect ratio
+    const coverHeight = coverWidth * 1.5; // 2:3
 
 
     /* ── Render ──────────────────────────────────────────────────── */
+
 
     return (
         <SafeAreaView edges={['bottom']} style={[styles.container, { backgroundColor: theme.background }]}>
@@ -236,189 +296,184 @@ export default function BookDetailsScreen() {
             */}
             <ScrollView style={styles.scrollView} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} nestedScrollEnabled={true}>
 
-                {/* ── Hero Zone ─────────────────────────────────── */}
+                {/* ── Hero: one white page, no tint ─────────────── */}
                 {/* The sheet stops at 92% height (see _layout.tsx), below the status bar, so
                     only room for the grabber is needed, not the top safe-area inset. */}
-                <View style={[styles.hero, { backgroundColor: heroTint, paddingTop: 20 }]}>
-                    {/* Close */}
-                    <TouchableOpacity
-                        onPress={() => router.back()}
-                        style={[styles.closeButton, { backgroundColor: theme.surface }]}
-                    >
-                        <Ionicons name="close" size={20} color={theme.icon} />
-                    </TouchableOpacity>
+                <View style={styles.hero}>
+                    <IconButton icon="close" variant="plain" color={theme.textMuted} accessibilityLabel={t('a11yClose')} onPress={() => router.back()} style={styles.closeButton} />
 
-                    {/* Cover */}
-                    <TouchableOpacity style={styles.coverWrap} onPress={() => setCoverVisible(true)} activeOpacity={0.9}>
+                    <Pressable
+                        onPress={() => setCoverVisible(true)}
+                        accessibilityRole="imagebutton"
+                        accessibilityLabel={t('a11yViewCover')}
+                        style={({ pressed }) => [styles.coverWrap, elevation.floating, { opacity: pressed ? 0.9 : 1 }]}
+                    >
                         <Image
                             source={{ uri: book.coverUrl || undefined }}
                             style={[styles.cover, { width: coverWidth, height: coverHeight, backgroundColor: theme.border }]}
                             contentFit="cover"
                             transition={200}
                         />
-                    </TouchableOpacity>
+                    </Pressable>
 
-                    {/* Title */}
-                    <ThemedText style={[styles.title, { color: theme.text }]} numberOfLines={3}>
+                    {/* Title — the serif is for book titles only */}
+                    <ThemedText type="title2" font="serif" style={styles.title} numberOfLines={3} accessibilityRole="header">
                         {book.title}
                     </ThemedText>
 
-                    {/* Author */}
-                    <ThemedText style={[styles.author, { color: theme.secondary }]} numberOfLines={2}>
-                        {book.authors?.join(', ') || 'Unknown Author'}
+                    <ThemedText type="subhead" muted style={[styles.center, styles.regular]} numberOfLines={2}>
+                        {book.authors?.join(', ') || t('unknownAuthor')}
                     </ThemedText>
 
-                    {/* Readers' average — only from MIN_RATINGS_TO_SHOW ratings up */}
-                    {rating && rating.average != null && rating.count >= MIN_RATINGS_TO_SHOW && (
-                        <View style={styles.ratingRow}>
-                            <Ionicons name="star" size={15} color={STAR_COLOR} />
-                            <ThemedText style={[styles.ratingText, { color: theme.text }]}>
-                                {t('ratingAverage', { average: rating.average.toFixed(1), count: rating.count })}
-                            </ThemedText>
+                    {typeLine && (
+                        <View style={styles.typeLine}>
+                            <Image source={typeLine.icon} style={styles.typeIcon} contentFit="contain" accessible={false} />
+                            <ThemedText type="caption" muted numberOfLines={1}>{typeLine.label}</ThemedText>
                         </View>
                     )}
 
-                    {/* Publisher */}
-                    {book.publisher ? (
-                        <ThemedText style={[styles.publisher, { color: theme.secondary }]} numberOfLines={1}>
-                            {book.publisher}
-                        </ThemedText>
-                    ) : null}
-
-                    {/* Meta badges */}
-                    <View style={styles.metaRow}>
-                        {book.publishedYear ? (
-                            <View style={[styles.badge, { backgroundColor: theme.surface }]}>
-                                <ThemedText style={[styles.badgeText, { color: theme.secondary }]}>
-                                    {book.publishedYear}
-                                </ThemedText>
-                            </View>
-                        ) : null}
-                        {book.language ? (
-                            <View style={[styles.badge, { backgroundColor: theme.surface }]}>
-                                <ThemedText style={[styles.badgeText, { color: theme.secondary }]}>
-                                    {book.language.toUpperCase()}
-                                </ThemedText>
-                            </View>
-                        ) : null}
-                        {book.pageCount ? (
-                            <View style={[styles.badge, { backgroundColor: theme.surface }]}>
-                                <ThemedText style={[styles.badgeText, { color: theme.secondary }]}>
-                                    {t('bookPages', { count: book.pageCount })}
-                                </ThemedText>
-                            </View>
-                        ) : null}
-                    </View>
-
-                    {/* Genre + subcategory chips (genre replaces the old raw `categories` chips) */}
-                    {([...genres, ...(book.subcategories ?? [])]).length > 0 && (
-                        <View style={styles.chipRow}>
-                            {[
-                                ...genres.map(g => i18n.language.startsWith('el') ? g.name_el : g.name_en),
-                                ...(book.subcategories ?? []),
-                            ].map((label, idx) => {
-                                const chipAccent = AccentPalette[idx % AccentPalette.length];
-                                return (
-                                    <View
-                                        key={`${label}-${idx}`}
-                                        style={[styles.chip, { backgroundColor: chipAccent, shadowColor: chipAccent }]}
-                                    >
-                                        <ThemedText style={[styles.chipText, { color: '#fff', fontFamily: roundedFont('600') }]}>
-                                            {label.length <= CHIP_NO_WRAP_MAX ? label.replace(/ /g, '\u00A0') : label}
-                                        </ThemedText>
+                    {/* Stats: big values, small labels, hairline dividers. Rating only from
+                        MIN_RATINGS_TO_SHOW ratings up; language fills in when fewer than three. */}
+                    {stats.length > 0 && (
+                        <View style={styles.statsRow}>
+                            {stats.map((st, i) => (
+                                <View key={st.key} style={styles.statCell}>
+                                    {i > 0 && <View style={[styles.statDivider, { backgroundColor: theme.border }]} />}
+                                    <View style={styles.statValueRow}>
+                                        {st.key === 'rating' && <Ionicons name="star" size={16} color={STAR_COLOR} />}
+                                        <ThemedText type="title3">{st.value}</ThemedText>
                                     </View>
-                                );
-                            })}
+                                    <ThemedText type="caption" muted numberOfLines={1}>{st.label}</ThemedText>
+                                </View>
+                            ))}
                         </View>
                     )}
                 </View>
 
-                {/* ── CTA Button ────────────────────────────────── */}
-                <View style={styles.ctaRow}>
+                {/* ── Shelf action: split button + list sheet ───── */}
+                {/* Left part does the next step (save → start → finish); the chevron opens a sheet
+                    with every list, so any move (or removing) is one tap away. */}
+                <View style={styles.statusBlock}>
+                    {currentStatus && (
+                        <View style={styles.statusLine}>
+                            <Image source={currentStatus.image} style={styles.statusLineIcon} contentFit="contain" accessible={false} />
+                            <ThemedText type="footnote" muted>{currentStatus.caption}</ThemedText>
+                        </View>
+                    )}
+
+                    {primaryAction ? (
+                        <View style={styles.splitRow}>
+                            <Pressable
+                                onPress={() => {
+                                    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                    void setListStatus(primaryAction.next);
+                                }}
+                                accessibilityRole="button"
+                                accessibilityLabel={primaryAction.label}
+                                style={({ pressed }) => [styles.splitMain, { backgroundColor: ctaFill, opacity: pressed ? 0.85 : 1 }]}
+                            >
+                                <Ionicons name={primaryAction.icon} size={18} color={ctaText} />
+                                <ThemedText type="callout" numberOfLines={1} style={{ color: ctaText, fontWeight: '700' }}>{primaryAction.label}</ThemedText>
+                            </Pressable>
+                            <Pressable
+                                onPress={() => setShelfSheetOpen(true)}
+                                accessibilityRole="button"
+                                accessibilityLabel={t('bookChangeList')}
+                                style={({ pressed }) => [styles.splitSide, { backgroundColor: ctaFill, opacity: pressed ? 0.85 : 1 }]}
+                            >
+                                <Ionicons name="chevron-down" size={18} color={ctaText} />
+                            </Pressable>
+                        </View>
+                    ) : (
+                        <Pressable
+                            onPress={() => setShelfSheetOpen(true)}
+                            accessibilityRole="button"
+                            accessibilityLabel={t('bookChangeList')}
+                            style={({ pressed }) => [styles.outlinePill, { borderColor: theme.border, opacity: pressed ? 0.7 : 1 }]}
+                        >
+                            <ThemedText type="callout" style={{ fontWeight: '600' }}>{t('bookChangeList')}</ThemedText>
+                            <Ionicons name="chevron-down" size={16} color={theme.textMuted} />
+                        </Pressable>
+                    )}
+
                     {/* Your rating — finished books only; tap a star to change it */}
                     {status === 'completed' && (
                         <View style={styles.myRating}>
-                            <ThemedText style={[styles.myRatingLabel, { color: theme.secondary }]}>{t('ratingYours')}</ThemedText>
+                            <ThemedText type="caption" muted>{t('ratingYours')}</ThemedText>
                             <StarRating value={rating?.mine ?? 0} size={26} gap={8} onChange={v => void saveRating(v)}
-                                emptyColor={mixHex(theme.surface, theme.secondary, 0.45)} />
+                                emptyColor={mixHex(theme.surface, theme.textMuted, 0.45)} />
                         </View>
-                    )}
-                    <TouchableOpacity
-                        style={[styles.ctaButton, { backgroundColor: nextStep.color, shadowColor: nextStep.color }]}
-                        onPress={() => (nextStep.next ? setListStatus(nextStep.next) : removeFromList())}
-                        activeOpacity={0.82}
-                    >
-                        <Ionicons name={nextStep.icon} size={18} color="#fff" />
-                        <ThemedText style={styles.ctaText}>{nextStep.label}</ThemedText>
-                    </TouchableOpacity>
-                    {status && status !== 'completed' && (
-                        <TouchableOpacity onPress={removeFromList} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.removeLink}>
-                            <ThemedText style={[styles.removeLinkText, { color: theme.error }]}>{t('bookRemoveFromList')}</ThemedText>
-                        </TouchableOpacity>
                     )}
                 </View>
 
-                {/* ── Mood & themes ─────────────────────────────── */}
+                {/* ── Mood & themes: plain text, no chips ───────── */}
                 {hasTags && (
-                    <View style={[styles.card, { backgroundColor: theme.surface }]}>
-                        <View style={[styles.cardHeader, { backgroundColor: theme.background, borderBottomColor: theme.border }]}>
-                            <Ionicons name="sparkles-outline" size={17} color={accent} />
-                            <ThemedText style={[styles.cardTitle, { color: theme.text }]}>{t('bookTagsTitle')}</ThemedText>
-                        </View>
-                        <View style={[styles.cardBody, styles.tagsBody]}>
-                            {grouped.trueStory && (
-                                <View style={[styles.trueStory, { backgroundColor: tagTint }]}>
-                                    <Ionicons name="ribbon-outline" size={14} color={accent} />
-                                    <ThemedText style={[styles.trueStoryText, { color: theme.text }]}>{t('bookTagsTrueStory')}</ThemedText>
+                    <View style={styles.section}>
+                        <SectionHeader title={t('bookTagsTitle')} image={BOOK_DETAILS_ICONS_3D.moodJar} />
+                        {grouped.trueStory && (
+                            <View style={styles.iconLine}>
+                                <Ionicons name="ribbon-outline" size={16} color={theme.icon} />
+                                <ThemedText type="subhead">{t('bookTagsTrueStory')}</ThemedText>
+                            </View>
+                        )}
+                        {grouped.setting.length > 0 && (
+                            <View style={styles.tagGroup}>
+                                <ThemedText type="caption" muted style={Overline}>{caps(t('bookTagsSetting'))}</ThemedText>
+                                <View style={styles.iconLine}>
+                                    <Ionicons name="location-outline" size={16} color={theme.icon} />
+                                    <ThemedText type="subhead" style={styles.flex}>
+                                        {grouped.setting.map(tag => tagLabel(tag, isGreek)).join(' · ')}
+                                    </ThemedText>
                                 </View>
-                            )}
-                            {grouped.setting.length > 0 && (
-                                <View style={styles.tagSection}>
-                                    <ThemedText style={[styles.tagSectionLabel, { color: theme.secondary }]}>{t('bookTagsSetting')}</ThemedText>
-                                    <View style={styles.settingLine}>
-                                        <Ionicons name="location-outline" size={15} color={accent} />
-                                        <ThemedText style={[styles.settingText, { color: theme.text }]}>
-                                            {grouped.setting.map(tag => tagLabel(tag, isGreek)).join(' · ')}
-                                        </ThemedText>
-                                    </View>
-                                </View>
-                            )}
-                            {tagRows.map(row => (
-                                <View key={row.key} style={styles.tagSection}>
-                                    <ThemedText style={[styles.tagSectionLabel, { color: theme.secondary }]}>{row.label}</ThemedText>
-                                    <View style={styles.tagChips}>
-                                        {row.tags.map(tag => (
-                                            <View key={tag.slug} style={[styles.tagChip, { backgroundColor: tagTint }]}>
-                                                <ThemedText style={[styles.tagChipText, { color: theme.text }]}>
-                                                    {tagLabel(tag, isGreek).replace(/ /g, '\u00A0')}
-                                                </ThemedText>
-                                            </View>
-                                        ))}
-                                    </View>
+                            </View>
+                        )}
+                        {tagRows.map(row => (
+                            <View key={row.key} style={styles.tagGroup}>
+                                <ThemedText type="caption" muted style={Overline}>{caps(row.label)}</ThemedText>
+                                <ThemedText type="subhead">
+                                    {row.tags.map(tag => tagLabel(tag, isGreek)).join(' · ')}
+                                </ThemedText>
+                            </View>
+                        ))}
+                    </View>
+                )}
+
+                {/* ── About ─────────────────────────────────────── */}
+                <View style={styles.section}>
+                    <SectionHeader title={t('bookAbout')} image={BOOK_DETAILS_ICONS_3D.doorBook} />
+                    <ThemedText type="body" style={book.description ? undefined : { color: theme.textMuted }}>
+                        {book.description || t('bookNoDescription')}
+                    </ThemedText>
+                </View>
+
+                {/* ── Details: label / value rows ───────────────── */}
+                {detailRows.length > 0 && (
+                    <View style={styles.section}>
+                        <SectionHeader title={t('bookDetails')} image={BOOK_DETAILS_ICONS_3D.libraryCard} />
+                        <View>
+                            {detailRows.map((row, i) => (
+                                <View key={row.key} style={[styles.detailRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border }]}>
+                                    <ThemedText type="footnote" muted style={[styles.detailLabel, styles.regular]}>{row.label}</ThemedText>
+                                    <ThemedText type="subhead" style={styles.detailValue} selectable={row.key === 'isbn'}>{row.value}</ThemedText>
                                 </View>
                             ))}
                         </View>
                     </View>
                 )}
 
-                {/* ── Description ───────────────────────────────── */}
-                <View style={[styles.card, { backgroundColor: theme.surface }]}>
-                    <View style={[styles.cardHeader, { backgroundColor: theme.background, borderBottomColor: theme.border }]}>
-                        <Ionicons name="document-text-outline" size={17} color={accent} />
-                        <ThemedText style={[styles.cardTitle, { color: theme.text }]}>{t('bookAbout')}</ThemedText>
+                {/* ── Keep discovering ──────────────────────────── */}
+                {authorBooks.length > 0 && firstAuthor && (
+                    <View style={styles.shelf}>
+                        <SectionHeader title={t('homeMoreFromAuthor', { author: firstAuthor })} image={Icons3D.writingHand} style={styles.shelfHeader} />
+                        <HorizontalBookShelf books={authorBooks} keyPrefix="bd-author" cardWidth={112} onPressBook={openBook} />
                     </View>
-                    <View style={styles.cardBody}>
-                        <ThemedText style={[styles.description, { color: theme.secondary }]}>
-                            {book.description || t('bookNoDescription')}
-                        </ThemedText>
-                        {book.isbn ? (
-                            <View style={[styles.isbnRow, { borderTopColor: theme.border }]}>
-                                <ThemedText style={[styles.isbnLabel, { color: theme.secondary }]}>{t('bookIsbn')}</ThemedText>
-                                <ThemedText style={[styles.isbnValue, { color: theme.text }]}>{book.isbn}</ThemedText>
-                            </View>
-                        ) : null}
+                )}
+                {similarBooks.length > 0 && (
+                    <View style={styles.shelf}>
+                        <SectionHeader title={t('bookYouMayLike')} image={Icons3D.sparkles} style={styles.shelfHeader} />
+                        <HorizontalBookShelf books={similarBooks} keyPrefix="bd-similar" cardWidth={112} onPressBook={openBook} />
                     </View>
-                </View>
+                )}
 
             </ScrollView>
 
@@ -428,7 +483,40 @@ export default function BookDetailsScreen() {
                 <View style={[styles.grabber, { backgroundColor: theme.border }]} />
             </View>
 
-            {/* ── Cover lightbox ────────────────────────────────── */}
+            {/* ── List sheet (from the split button's chevron) ───── */}
+            <Modal visible={shelfSheetOpen} transparent animationType="fade" onRequestClose={() => setShelfSheetOpen(false)}>
+                <Pressable style={styles.sheetBackdrop} onPress={() => setShelfSheetOpen(false)} accessibilityLabel={t('profileCancel')}>
+                    <Pressable onPress={() => {}}>
+                        <View style={[styles.sheet, { backgroundColor: theme.surface }, elevation.floating]}>
+                            <View style={[styles.sheetGrabber, { backgroundColor: theme.border }]} />
+                            <ThemedText type="title3" font="serif" numberOfLines={1} style={styles.sheetTitle}>{book.title}</ThemedText>
+                            {statusOptions.map(o => (
+                                <ListRow
+                                    key={o.key}
+                                    title={o.label}
+                                    image={o.image}
+                                    trailing={status === o.key ? <Ionicons name="checkmark" size={20} color={theme.primary} /> : null}
+                                    onPress={() => { setShelfSheetOpen(false); void setListStatus(o.key); }}
+                                    style={[styles.sheetRow, { borderColor: status === o.key ? theme.primary : theme.border }]}
+                                />
+                            ))}
+                            {status && (
+                                <ListRow
+                                    title={t('bookRemoveFromList')}
+                                    icon="trash-outline"
+                                    bareIcon
+                                    destructive
+                                    trailing={null}
+                                    onPress={() => { setShelfSheetOpen(false); void removeFromList(); }}
+                                    style={[styles.sheetRow, { borderColor: theme.border }]}
+                                />
+                            )}
+                            <Button label={t('profileCancel')} variant="secondary" fullWidth onPress={() => setShelfSheetOpen(false)} style={styles.sheetCancel} />
+                        </View>
+                    </Pressable>
+                </Pressable>
+            </Modal>
+
             <RatingPrompt
                 visible={ratingPromptOpen}
                 bookTitle={book.title}
@@ -436,18 +524,24 @@ export default function BookDetailsScreen() {
                 onDone={value => { setRatingPromptOpen(false); if (value) void saveRating(value); }}
             />
 
+            {/* ── Cover lightbox ────────────────────────────────── */}
             <Modal visible={coverVisible} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setCoverVisible(false)}>
-                <Pressable style={styles.lightboxBackdrop} onPress={() => setCoverVisible(false)}>
-                    <View style={{ width: width * 0.85, aspectRatio: 0.67, borderRadius: 14, overflow: 'hidden' }}>
+                <Pressable
+                    style={styles.lightboxBackdrop}
+                    onPress={() => setCoverVisible(false)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('a11yClose')}
+                >
+                    <View style={[styles.lightboxImage, { width: width * 0.85 }]}>
                         <Image
                             source={{ uri: book.coverUrl || undefined }}
-                            style={{ width: '100%', height: '100%' }}
+                            style={styles.fill}
                             contentFit="cover"
                             transition={200}
                         />
                     </View>
-                    <View style={[styles.lightboxClose, { backgroundColor: 'rgba(0,0,0,0.55)' }]}>
-                        <Ionicons name="close" size={20} color="#fff" />
+                    <View style={styles.lightboxClose}>
+                        <Ionicons name="close" size={20} color="#FFFFFF" />
                     </View>
                 </Pressable>
             </Modal>
@@ -455,239 +549,123 @@ export default function BookDetailsScreen() {
     );
 }
 
+const isGreekLang = (lang: string) => lang.startsWith('el');
+
 const styles = StyleSheet.create({
-    ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
-    ratingText: { fontSize: 14, fontWeight: '700' },
-    myRating: { alignItems: 'center', gap: 8, marginBottom: 16 },
-    myRatingLabel: { fontSize: 12.5, fontWeight: '600' },
-    container: {
-        flex: 1,
-    },
+    container: { flex: 1 },
+    scrollView: { flex: 1 },
+    scroll: { paddingBottom: Spacing.xxl },
+    center: { textAlign: 'center' },
+    regular: { fontWeight: '400' },
+    flex: { flex: 1 },
+    fill: { width: '100%', height: '100%' },
+
     grabberContainer: {
         position: 'absolute',
         top: 0,
         left: 0,
         right: 0,
         alignItems: 'center',
-        paddingTop: 6,
-        paddingBottom: 2,
+        paddingTop: Spacing.sm,
     },
-    grabber: {
-        width: 36,
-        height: 4,
-        borderRadius: 2,
-        opacity: 0.4,
-    },
-    scrollView: {
-        flex: 1,
-    },
-    scroll: {
-        paddingBottom: 40,
-    },
+    grabber: { width: 36, height: 4, borderRadius: BorderRadius.xs, opacity: 0.4 },
 
     // Hero
     hero: {
-        paddingHorizontal: Spacing.xl,
-        paddingBottom: 28,
-        borderBottomLeftRadius: 28,
-        borderBottomRightRadius: 28,
+        paddingTop: Spacing.mdl,
+        paddingHorizontal: Spacing.screen,
         alignItems: 'center',
     },
-    closeButton: {
-        alignSelf: 'flex-end',
-        width: 36,
-        height: 36,
-        borderRadius: 18,
+    closeButton: { alignSelf: 'flex-end', marginBottom: Spacing.xs },
+    coverWrap: { borderRadius: BorderRadius.sm, marginBottom: Spacing.mdl },
+    cover: { borderRadius: BorderRadius.sm },
+    title: { textAlign: 'center', marginBottom: Spacing.xs },
+    typeLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginTop: Spacing.smd },
+    typeIcon: { width: 18, height: 18 },
+    statsRow: { flexDirection: 'row', alignSelf: 'stretch', marginTop: Spacing.mdl },
+    statCell: { flex: 1, alignItems: 'center', gap: Spacing.xxs, paddingHorizontal: Spacing.xs },
+    statDivider: { position: 'absolute', left: 0, top: 6, bottom: 6, width: StyleSheet.hairlineWidth },
+    statValueRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+
+    // Shelf status
+    statusBlock: { paddingHorizontal: Spacing.screen, marginTop: Spacing.lg, alignItems: 'center' },
+    statusLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginBottom: Spacing.smd },
+    statusLineIcon: { width: 18, height: 18 },
+    splitRow: { flexDirection: 'row', gap: 2 },
+    splitMain: {
+        height: 52,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: Spacing.sm,
+        paddingLeft: Spacing.lg,
+        paddingRight: Spacing.mdl,
+        borderTopLeftRadius: BorderRadius.full,
+        borderBottomLeftRadius: BorderRadius.full,
+    },
+    splitSide: {
+        height: 52,
+        width: 48,
         alignItems: 'center',
         justifyContent: 'center',
-        marginBottom: 8,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.08,
-        shadowRadius: 6,
-        elevation: 2,
+        paddingRight: Spacing.xxs,
+        borderTopRightRadius: BorderRadius.full,
+        borderBottomRightRadius: BorderRadius.full,
     },
-    coverWrap: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 12 },
-        shadowOpacity: 0.22,
-        shadowRadius: 20,
-        elevation: 10,
-        marginBottom: 20,
-    },
-    cover: {
-        borderRadius: 14,
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: '800',
-        lineHeight: 30,
-        letterSpacing: -0.5,
-        textAlign: 'center',
-        marginBottom: 6,
-    },
-    author: {
-        fontSize: 15,
-        fontWeight: '500',
-        textAlign: 'center',
-        marginBottom: 4,
-        lineHeight: 21,
-    },
-    publisher: {
-        fontSize: 13,
-        fontWeight: '500',
-        textAlign: 'center',
-        marginBottom: 14,
-        opacity: 0.75,
-    },
-    metaRow: {
-        flexDirection: 'row',
-        gap: 8,
-        flexWrap: 'wrap',
-        justifyContent: 'center',
-    },
-    badge: {
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 999,
-    },
-    badgeText: {
-        fontSize: 11,
-        fontWeight: '600',
-    },
-
-    // CTA
-    ctaRow: {
-        alignItems: 'center',
-        marginTop: 20,
-        marginBottom: 6,
-    },
-    removeLink: {
-        marginTop: 10,
-    },
-    removeLinkText: {
-        fontSize: 13,
-        fontWeight: '600',
-    },
-    ctaButton: {
+    outlinePill: {
+        height: 44,
         flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        height: 46,
-        paddingHorizontal: 26,
-        borderRadius: 15,
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.15,
-        shadowRadius: 8,
-        elevation: 3,
+        gap: Spacing.xs,
+        paddingHorizontal: Spacing.mdl,
+        borderRadius: BorderRadius.full,
+        borderWidth: 1,
     },
-    ctaText: {
-        color: '#fff',
-        fontSize: 16,
-        fontWeight: '700',
-    },
+    myRating: { alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.md },
 
-    // Cards
-    card: {
-        marginHorizontal: Spacing.xl,
-        marginTop: 14,
-        borderRadius: 20,
-        overflow: 'hidden',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.07,
-        shadowRadius: 10,
-        elevation: 3,
-    },
-    cardHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        borderBottomWidth: 1,
-    },
-    cardTitle: {
-        fontSize: 15,
-        fontWeight: '700',
-    },
-    cardBody: {
-        padding: 16,
-    },
+    // Sections: flat, separated by spacing only
+    section: { paddingHorizontal: Spacing.screen, marginTop: Spacing.xl, gap: Spacing.smd },
+    tagGroup: { gap: Spacing.xs },
+    iconLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+    detailRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md, paddingVertical: Spacing.smd },
+    detailLabel: { width: 96 },
+    detailValue: { flex: 1, textAlign: 'right' },
 
-    // Category chips
-    chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14, justifyContent: 'center' },
-    chip: {
-        borderRadius: 20,
-        paddingVertical: 7,
-        paddingHorizontal: 14,
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.15,
-        shadowRadius: 4,
-        elevation: 2,
+    // List sheet (same look as the Profile long-press menu)
+    sheetBackdrop: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.45)', justifyContent: 'flex-end' },
+    sheet: {
+        borderTopLeftRadius: BorderRadius.xl,
+        borderTopRightRadius: BorderRadius.xl,
+        paddingTop: Spacing.smd,
+        paddingBottom: Spacing.xl,
+        paddingHorizontal: Spacing.screen,
+        gap: Spacing.sm,
     },
-    chipText: { fontSize: 13, fontWeight: '600' },
+    sheetGrabber: { width: 36, height: 4, borderRadius: BorderRadius.xs, alignSelf: 'center', marginBottom: Spacing.smd },
+    sheetTitle: { marginBottom: Spacing.smd },
+    sheetRow: { borderRadius: BorderRadius.md, borderWidth: 1 },
+    sheetCancel: { marginTop: Spacing.sm },
 
-    // Mood & themes
-    tagsBody: { gap: 14 },
-    tagSection: { gap: 7 },
-    tagSectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
-    tagChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    tagChip: { borderRadius: 999, paddingVertical: 5, paddingHorizontal: 11 },
-    tagChipText: { fontSize: 13, fontWeight: '600' },
-    settingLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    settingText: { flex: 1, fontSize: 14, fontWeight: '600', lineHeight: 20 },
-    trueStory: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        alignSelf: 'flex-start',
-        gap: 6,
-        borderRadius: 999,
-        paddingVertical: 5,
-        paddingHorizontal: 11,
-    },
-    trueStoryText: { fontSize: 13, fontWeight: '700' },
-
-    // Description
-    description: {
-        fontSize: 15,
-        lineHeight: 24,
-    },
-    isbnRow: {
-        marginTop: 14,
-        paddingTop: 12,
-        borderTopWidth: 1,
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        gap: 12,
-    },
-    isbnLabel: {
-        fontSize: 12,
-        fontWeight: '600',
-    },
-    isbnValue: {
-        flex: 1,
-        textAlign: 'right',
-        fontSize: 12,
-        fontWeight: '700',
-    },
+    // Discovery shelves
+    shelf: { marginTop: Spacing.xl, gap: Spacing.smd },
+    shelfHeader: { paddingHorizontal: Spacing.screen },
 
     // Lightbox
     lightboxBackdrop: {
         ...StyleSheet.absoluteFillObject,
-        backgroundColor: 'rgba(0,0,0,0.75)',
+        backgroundColor: 'rgba(0, 0, 0, 0.75)',
         alignItems: 'center',
         justifyContent: 'center',
     },
+    lightboxImage: { aspectRatio: 0.67, borderRadius: BorderRadius.md, overflow: 'hidden' },
     lightboxClose: {
         position: 'absolute',
         top: 52,
-        right: 20,
+        right: Spacing.mdl,
         width: 36,
         height: 36,
-        borderRadius: 18,
+        borderRadius: BorderRadius.full,
         alignItems: 'center',
         justifyContent: 'center',
+        backgroundColor: 'rgba(0, 0, 0, 0.55)',
     },
 });
