@@ -2,12 +2,18 @@ import { useSession } from '@/app/ctx';
 import CountryPicker from '@/components/country-picker';
 import { useDialog } from '@/components/app-dialog';
 import { ThemedText } from '@/components/themed-text';
-import { Country, getCountryByCode } from '@/constants/countries';
-import { AccentPalette, Colors, Spacing, mixHex, roundedFont } from '@/constants/theme';
+import { caps } from '@/constants/text';
+import { Country, countryName, getCountryByCode } from '@/constants/countries';
+import { FLAG_IMAGES } from '@/constants/flag-images';
+import { SETTINGS_ICONS_3D } from '@/constants/icons3d';
+import { IconButton } from '@/components/ui/icon-button';
+import { AccentPalette, BorderRadius, Colors, Spacing, mixHex, roundedFont, roundedWeight, Overline } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { ThemePreference, setThemePreference, useThemePreference } from '@/services/theme-preference';
 import i18n, { resolveLanguage } from '@/services/i18n';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { logError } from '@/services/errorLog';
 import { supabase } from '@/services/supabaseConfig';
@@ -17,42 +23,35 @@ import {
     ActivityIndicator,
     ScrollView,
     StyleSheet,
+    Pressable,
     TextInput,
-    TouchableOpacity,
     View,
+    type ImageSourcePropType,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+// One accent per screen: Settings is purple (AccentPalette[4]).
+const ACCENT = AccentPalette[4];
 
 /* ── Section wrapper ─────────────────────────────────────────────── */
 
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
-    const colorScheme = useColorScheme() ?? 'light';
-    const theme = Colors[colorScheme];
+    const { colors, elevation } = useTheme();
     return (
-        <View style={{ marginBottom: 28 }}>
-            <ThemedText style={{
-                fontSize: 11,
-                fontWeight: '700',
-                letterSpacing: 1.2,
-                textTransform: 'uppercase',
-                color: theme.secondary,
-                fontFamily: roundedFont('700'),
-                paddingHorizontal: Spacing.xl,
-                marginBottom: 8,
+        <View style={{ marginBottom: Spacing.lg }}>
+            <ThemedText type="caption" muted accessibilityRole="header" style={{
+                ...Overline,
+                paddingHorizontal: Spacing.screen + Spacing.xs,
+                marginBottom: Spacing.sm,
             }}>
-                {label}
+                {caps(label)}
             </ThemedText>
-            <View style={{
-                marginHorizontal: Spacing.xl,
-                backgroundColor: Colors[colorScheme].surface,
-                borderRadius: 20,
+            <View style={[{
+                marginHorizontal: Spacing.screen,
+                backgroundColor: colors.surface,
+                borderRadius: BorderRadius.md,
                 overflow: 'hidden',
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.05,
-                shadowRadius: 8,
-                elevation: 2,
-            }}>
+            }]}>
                 {children}
             </View>
         </View>
@@ -63,18 +62,41 @@ function Section({ label, children }: { label: string; children: React.ReactNode
 
 // Value line under a Row's label (display name, email, country).
 function RowSubtitle({ children }: { children: React.ReactNode }) {
-    const colorScheme = useColorScheme() ?? 'light';
-    const theme = Colors[colorScheme];
     return (
-        <ThemedText style={{ fontSize: 14, color: theme.secondary, fontFamily: roundedFont('400'), marginTop: 2 }} numberOfLines={2}>
+        <ThemedText type="subhead" muted style={{ fontWeight: '400', marginTop: Spacing.xxs }} numberOfLines={2}>
             {children}
         </ThemedText>
     );
 }
 
+// A bare clay icon (28pt, no tile) when `image` is set; else the tinted square with an Ionicon
+// (admin rows). Both take the same 34pt slot so labels line up.
+function IconSquare({ icon, image, color }: { icon?: keyof typeof Ionicons.glyphMap; image?: ImageSourcePropType; color: string }) {
+    const { scheme, colors } = useTheme();
+    if (image) {
+        return (
+            <View style={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}>
+                <Image source={image} style={{ width: 28, height: 28 }} contentFit="contain" accessible={false} />
+            </View>
+        );
+    }
+    return (
+        <View style={{
+            width: 34,
+            height: 34,
+            borderRadius: BorderRadius.sm,
+            backgroundColor: mixHex(colors.surface, color, scheme === 'dark' ? 0.22 : 0.14),
+            alignItems: 'center',
+            justifyContent: 'center',
+        }}>
+            {icon ? <Ionicons name={icon} size={17} color={color} /> : null}
+        </View>
+    );
+}
+
 function Row({
     icon,
-    iconColor,
+    image,
     label,
     value,
     onPress,
@@ -83,8 +105,9 @@ function Row({
     rightSlot,
     subtitle,
 }: {
-    icon: keyof typeof Ionicons.glyphMap;
-    iconColor: string;
+    icon?: keyof typeof Ionicons.glyphMap;
+    /** Clay icon (constants/icons3d SETTINGS_ICONS_3D); wins over `icon`. */
+    image?: ImageSourcePropType;
     label: string;
     value?: string;
     // Shown on its own line under the label, for values too long to sit beside it.
@@ -94,41 +117,30 @@ function Row({
     last?: boolean;
     rightSlot?: React.ReactNode;
 }) {
-    const colorScheme = useColorScheme() ?? 'light';
-    const theme = Colors[colorScheme];
+    const { colors } = useTheme();
 
     return (
-        <TouchableOpacity
+        <Pressable
             onPress={onPress}
-            activeOpacity={onPress ? 0.7 : 1}
-            style={{
+            disabled={!onPress}
+            accessibilityRole={onPress ? 'button' : undefined}
+            accessibilityLabel={label}
+            style={({ pressed }) => ({
                 flexDirection: 'row',
                 alignItems: 'center',
-                paddingHorizontal: 18,
-                paddingVertical: 15,
-                borderBottomWidth: last ? 0 : 1,
-                borderBottomColor: theme.border,
-                gap: 14,
-            }}
+                paddingHorizontal: Spacing.md,
+                paddingVertical: Spacing.smd,
+                minHeight: 56,
+                borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
+                borderBottomColor: colors.border,
+                gap: Spacing.smd,
+                opacity: pressed ? 0.7 : 1,
+            })}
         >
-            <View style={{
-                width: 34,
-                height: 34,
-                borderRadius: 10,
-                backgroundColor: iconColor + '18',
-                alignItems: 'center',
-                justifyContent: 'center',
-            }}>
-                <Ionicons name={icon} size={17} color={iconColor} />
-            </View>
+            <IconSquare icon={icon} image={image} color={destructive ? colors.destructive : ACCENT} />
 
             <View style={{ flex: 1 }}>
-                <ThemedText style={{
-                    fontSize: 15,
-                    fontWeight: '600',
-                    fontFamily: roundedFont('600'),
-                    color: destructive ? theme.error : theme.text,
-                }} numberOfLines={1}>
+                <ThemedText type="callout" style={destructive ? { color: colors.destructive } : undefined} numberOfLines={1}>
                     {label}
                 </ThemedText>
                 {subtitle}
@@ -137,36 +149,32 @@ function Row({
             {rightSlot ?? (
                 <>
                     {value && (
-                        <ThemedText style={{
-                            fontSize: 14,
-                            color: theme.secondary,
-                            fontFamily: roundedFont('400'),
-                            maxWidth: 160,
-                        }} numberOfLines={1}>
+                        <ThemedText type="subhead" muted style={{ fontWeight: '400', maxWidth: 160 }} numberOfLines={1}>
                             {value}
                         </ThemedText>
                     )}
                     {onPress && !destructive && (
-                        <Ionicons name="chevron-forward" size={16} color={theme.secondary} />
+                        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
                     )}
                 </>
             )}
-        </TouchableOpacity>
+        </Pressable>
     );
 }
 
-/* ── Language Segmented Control ──────────────────────────────────── */
+/* ── Segmented Control ───────────────────────────────────────────── */
 
 type SegmentOption = {
     value: string;
     label: string;
     emoji?: string;
+    image?: ImageSourcePropType;
     icon?: React.ComponentProps<typeof Ionicons>['name'];
 };
 
 const LANG_OPTIONS: SegmentOption[] = [
-    { value: 'en', label: 'English', emoji: '🇬🇧' },
-    { value: 'el', label: 'Ελληνικά', emoji: '🇬🇷' },
+    { value: 'en', label: 'English', image: FLAG_IMAGES.GB, emoji: '🇬🇧' },
+    { value: 'el', label: 'Ελληνικά', image: FLAG_IMAGES.GR, emoji: '🇬🇷' },
 ];
 
 function SegmentedControl({ options, current, onSelect }: {
@@ -174,50 +182,49 @@ function SegmentedControl({ options, current, onSelect }: {
     current: string;
     onSelect: (v: string) => void;
 }) {
-    const colorScheme = useColorScheme() ?? 'light';
-    const theme = Colors[colorScheme];
-    const accent = AccentPalette[1];
+    const { colors, scheme } = useTheme();
+    // Neutral grey track + slightly darker grey pill for the selected option (no accent colour).
+    const track = mixHex(colors.surface, colors.text, scheme === 'dark' ? 0.06 : 0.04);
+    const pill = mixHex(colors.surface, colors.text, scheme === 'dark' ? 0.16 : 0.1);
 
     return (
         <View style={{
             flexDirection: 'row',
-            backgroundColor: theme.background,
-            borderRadius: 12,
-            padding: 3,
-            gap: 2,
+            backgroundColor: track,
+            borderRadius: BorderRadius.full,
+            padding: Spacing.xxs,
+            gap: Spacing.xxs,
         }}>
             {options.map(opt => {
                 const active = current === opt.value;
                 return (
-                    <TouchableOpacity
+                    <Pressable
                         key={opt.value}
                         onPress={() => onSelect(opt.value)}
-                        activeOpacity={0.75}
                         accessibilityRole="button"
+                        accessibilityLabel={opt.label}
                         accessibilityState={{ selected: active }}
-                        style={{
+                        style={({ pressed }) => ({
                             flex: 1,
                             flexDirection: 'row',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            gap: 5,
-                            paddingHorizontal: 10,
-                            paddingVertical: 8,
-                            borderRadius: 10,
-                            backgroundColor: active ? accent : 'transparent',
-                        }}
+                            gap: Spacing.xs,
+                            paddingHorizontal: Spacing.sm,
+                            minHeight: 36,
+                            borderRadius: BorderRadius.full,
+                            backgroundColor: active ? pill : 'transparent',
+                            opacity: pressed ? 0.75 : 1,
+                        })}
                     >
-                        {opt.emoji && <ThemedText style={{ fontSize: 14 }}>{opt.emoji}</ThemedText>}
-                        {opt.icon && <Ionicons name={opt.icon} size={15} color={active ? '#fff' : theme.secondary} />}
-                        <ThemedText style={{
-                            fontSize: 13,
-                            fontWeight: '700',
-                            fontFamily: roundedFont('700'),
-                            color: active ? '#fff' : theme.secondary,
-                        }} numberOfLines={1}>
+                        {opt.image
+                            ? <Image source={opt.image} style={{ width: 18, height: 18 }} contentFit="contain" accessible={false} />
+                            : opt.emoji && <ThemedText type="subhead">{opt.emoji}</ThemedText>}
+                        {opt.icon && <Ionicons name={opt.icon} size={15} color={active ? colors.text : colors.textMuted} />}
+                        <ThemedText type="footnote" style={{ fontWeight: '700', color: active ? colors.text : colors.textMuted }} numberOfLines={1}>
                             {opt.label}
                         </ThemedText>
-                    </TouchableOpacity>
+                    </Pressable>
                 );
             })}
         </View>
@@ -226,38 +233,22 @@ function SegmentedControl({ options, current, onSelect }: {
 
 // Label on its own line with the control full-width below: the options are
 // too wide to share a line with the label without truncating it.
-function StackedSetting({ icon, label, divider, children }: {
-    icon: React.ComponentProps<typeof Ionicons>['name'];
+function StackedSetting({ image, label, divider, children }: {
+    image: ImageSourcePropType;
     label: string;
     divider?: boolean;
     children: React.ReactNode;
 }) {
-    const colorScheme = useColorScheme() ?? 'light';
-    const theme = Colors[colorScheme];
+    const { colors } = useTheme();
     return (
         <View style={{
-            paddingHorizontal: 18,
-            paddingVertical: 15,
-            ...(divider ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border } : {}),
+            paddingHorizontal: Spacing.md,
+            paddingVertical: Spacing.smd,
+            ...(divider ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border } : {}),
         }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 12 }}>
-                <View style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: 10,
-                    backgroundColor: AccentPalette[1] + '18',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                }}>
-                    <Ionicons name={icon} size={17} color={AccentPalette[1]} />
-                </View>
-                <ThemedText style={{
-                    flex: 1,
-                    fontSize: 15,
-                    fontWeight: '600',
-                    fontFamily: roundedFont('600'),
-                    color: theme.text,
-                }} numberOfLines={1}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.smd, marginBottom: Spacing.smd }}>
+                <IconSquare image={image} color={ACCENT} />
+                <ThemedText type="callout" style={{ flex: 1 }} numberOfLines={1}>
                     {label}
                 </ThemedText>
             </View>
@@ -277,7 +268,6 @@ export default function SettingsScreen() {
     const theme = Colors[colorScheme];
     const themePreference = useThemePreference();
 
-    const headerTint = mixHex(theme.background, AccentPalette[4], colorScheme === 'dark' ? 0.08 : 0.05);
 
     // Display name editing
     const [editingName, setEditingName] = useState(false);
@@ -387,56 +377,33 @@ export default function SettingsScreen() {
 
             {/* Header */}
             <View style={{
-                backgroundColor: headerTint,
-                paddingBottom: 24,
-                borderBottomLeftRadius: 28,
-                borderBottomRightRadius: 28,
-                marginBottom: 28,
+                backgroundColor: theme.background,
+                paddingBottom: Spacing.lg,
+                borderBottomLeftRadius: BorderRadius.xl,
+                borderBottomRightRadius: BorderRadius.xl,
+                marginBottom: Spacing.lg,
             }}>
                 <View style={{
                     flexDirection: 'row',
                     alignItems: 'center',
-                    paddingHorizontal: Spacing.xl,
+                    paddingHorizontal: Spacing.screen,
                     paddingTop: Spacing.lg,
-                    gap: 12,
+                    gap: Spacing.smd,
                 }}>
-                    <TouchableOpacity
-                        onPress={() => router.back()}
-                        style={{
-                            width: 38,
-                            height: 38,
-                            borderRadius: 19,
-                            backgroundColor: theme.surface,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            shadowColor: '#000',
-                            shadowOffset: { width: 0, height: 2 },
-                            shadowOpacity: 0.06,
-                            shadowRadius: 6,
-                            elevation: 2,
-                        }}
-                    >
-                        <Ionicons name="arrow-back" size={18} color={theme.text} />
-                    </TouchableOpacity>
-                    <ThemedText style={{
-                        fontSize: 22,
-                        fontWeight: '800',
-                        letterSpacing: -0.5,
-                        fontFamily: roundedFont('800'),
-                    }}>
+                    <IconButton icon="arrow-back" size={40} accessibilityLabel={t('a11yBack')} onPress={() => router.back()} />
+                    <ThemedText type="title2" accessibilityRole="header">
                         {t('settingsTitle')}
                     </ThemedText>
                 </View>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 48 }}>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: Spacing.xxl }}>
 
                 {/* Account */}
                 <Section label={t('settingsAccount')}>
                     {/* Display name */}
                     <Row
-                        icon="person-outline"
-                        iconColor={AccentPalette[1]}
+                        image={SETTINGS_ICONS_3D.person}
                         label={t('settingsDisplayName')}
                         onPress={handleEditName}
                         subtitle={
@@ -448,14 +415,17 @@ export default function SettingsScreen() {
                                     onSubmitEditing={handleSaveName}
                                     returnKeyType="done"
                                     autoCorrect={false}
+                                    accessibilityLabel={t('settingsDisplayName')}
+                                    maxFontSizeMultiplier={1.5}
                                     style={{
                                         fontSize: 14,
                                         color: theme.text,
                                         fontFamily: roundedFont('500'),
-                                        marginTop: 4,
-                                        paddingVertical: 2,
+                                        fontWeight: roundedWeight('500'),
+                                        marginTop: Spacing.xs,
+                                        paddingVertical: Spacing.xxs,
                                         borderBottomWidth: 1.5,
-                                        borderBottomColor: AccentPalette[1],
+                                        borderBottomColor: ACCENT,
                                     }}
                                 />
                             ) : (
@@ -465,51 +435,52 @@ export default function SettingsScreen() {
                         rightSlot={
                             editingName ? (
                                 savingName ? (
-                                    <ActivityIndicator size="small" color={AccentPalette[1]} />
+                                    <ActivityIndicator size="small" color={ACCENT} />
                                 ) : (
-                                    <TouchableOpacity onPress={handleSaveName} hitSlop={8}>
-                                        <Ionicons name="checkmark-circle" size={22} color={AccentPalette[3]} />
-                                    </TouchableOpacity>
+                                    <IconButton icon="checkmark-circle" variant="plain" size={32} color={ACCENT} accessibilityLabel={t('ratingSave')} onPress={handleSaveName} />
                                 )
                             ) : (
-                                <Ionicons name="chevron-forward" size={16} color={theme.secondary} />
+                                <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
                             )
                         }
                     />
                     {/* Email */}
                     <Row
-                        icon="mail-outline"
-                        iconColor={AccentPalette[0]}
+                        image={SETTINGS_ICONS_3D.mail}
                         label={t('settingsEmail')}
                         subtitle={<RowSubtitle>{user.email ?? '—'}</RowSubtitle>}
                     />
                     {/* Country */}
                     <Row
-                        icon="globe-outline"
-                        iconColor={AccentPalette[2]}
+                        image={SETTINGS_ICONS_3D.globe}
                         label={t('settingsCountry')}
                         onPress={() => setCountryPickerVisible(true)}
                         last
                         subtitle={
-                            <RowSubtitle>
-                                {countryData ? `${countryData.flag}  ` : ''}
-                                {countryData?.name ?? (user as any)?.country ?? '—'}
-                            </RowSubtitle>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs }}>
+                                {countryData && FLAG_IMAGES[countryData.code] ? (
+                                    <Image source={FLAG_IMAGES[countryData.code]} style={{ width: 20, height: 20, marginTop: Spacing.xxs }} contentFit="contain" accessible={false} />
+                                ) : null}
+                                <RowSubtitle>
+                                    {countryData && !FLAG_IMAGES[countryData.code] ? `${countryData.flag}  ` : ''}
+                                    {(countryData ? countryName(countryData, i18n.language) : null) ?? (user as any)?.country ?? '—'}
+                                </RowSubtitle>
+                            </View>
                         }
-                        rightSlot={<Ionicons name="chevron-forward" size={16} color={theme.secondary} />}
+                        rightSlot={<Ionicons name="chevron-forward" size={16} color={theme.textMuted} />}
                     />
                 </Section>
 
                 {/* Preferences */}
                 <Section label={t('settingsPreferences')}>
-                    <StackedSetting icon="language-outline" label={t('settingsLanguage')}>
+                    <StackedSetting image={SETTINGS_ICONS_3D.language} label={t('settingsLanguage')}>
                         <SegmentedControl
                             options={LANG_OPTIONS}
                             current={currentLang === 'device' ? 'en' : currentLang}
                             onSelect={handleLanguageChange}
                         />
                     </StackedSetting>
-                    <StackedSetting icon="contrast-outline" label={t('settingsAppearance')} divider>
+                    <StackedSetting image={SETTINGS_ICONS_3D.appearance} label={t('settingsAppearance')} divider>
                         <SegmentedControl
                             options={[
                                 { value: 'system', label: t('settingsThemeSystem'), icon: 'phone-portrait-outline' },
@@ -527,19 +498,16 @@ export default function SettingsScreen() {
                     <Section label={t('settingsAdmin')}>
                         <Row
                             icon="server-outline"
-                            iconColor={AccentPalette[1]}
                             label={t('settingsCatalogIngestion')}
                             onPress={() => router.push('/catalog-ingestion')}
                         />
                         <Row
                             icon="albums-outline"
-                            iconColor={AccentPalette[3]}
                             label={t('settingsBookTriage')}
                             onPress={() => router.push('/book-triage')}
                         />
                         <Row
                             icon="pricetags-outline"
-                            iconColor={AccentPalette[4]}
                             label={t('settingsBookTags')}
                             onPress={() => router.push('/book-tags-admin')}
                             last
@@ -550,8 +518,7 @@ export default function SettingsScreen() {
                 {/* Session */}
                 <Section label={t('settingsSession')}>
                     <Row
-                        icon="log-out-outline"
-                        iconColor={theme.error}
+                        image={SETTINGS_ICONS_3D.signOut}
                         label={t('settingsSignOut')}
                         onPress={handleSignOut}
                         destructive
@@ -561,21 +528,15 @@ export default function SettingsScreen() {
 
                 {/* Delete account: a small plain link, well away from Sign out, so it
                     can't be hit by accident. It still asks for confirmation. */}
-                <View style={{ alignItems: 'center', marginTop: 8, marginBottom: Spacing.xl }}>
+                <View style={{ alignItems: 'center', marginTop: Spacing.sm, marginBottom: Spacing.xl }}>
                     {deletingAccount ? (
-                        <ActivityIndicator size="small" color={theme.secondary} />
+                        <ActivityIndicator size="small" color={theme.textMuted} />
                     ) : (
-                        <TouchableOpacity onPress={handleDeleteAccount} hitSlop={8} accessibilityRole="button">
-                            <ThemedText style={{
-                                fontSize: 13,
-                                fontWeight: '500',
-                                fontFamily: roundedFont('500'),
-                                color: theme.secondary,
-                                textDecorationLine: 'underline',
-                            }}>
+                        <Pressable onPress={handleDeleteAccount} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('settingsDeleteAccount')}>
+                            <ThemedText type="footnote" muted style={{ textDecorationLine: 'underline' }}>
                                 {t('settingsDeleteAccount')}
                             </ThemedText>
-                        </TouchableOpacity>
+                        </Pressable>
                     )}
                 </View>
 

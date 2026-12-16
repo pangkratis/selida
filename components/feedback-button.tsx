@@ -1,16 +1,18 @@
 import { useSession } from '@/app/ctx';
-import { AccentPalette, BorderRadius, Colors, Spacing, roundedFont, roundedWeight } from '@/constants/theme';
+import { ThemedText } from '@/components/themed-text';
+import { IconButton } from '@/components/ui/icon-button';
+import { AccentPalette, BorderRadius, Colors, Spacing, roundedFont } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { logError } from '@/services/errorLog';
 import { supabase } from '@/services/supabaseConfig';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
     ActivityIndicator,
     Keyboard,
     Modal,
     Platform,
-    Text,
     TextInput,
     TouchableOpacity,
     TouchableWithoutFeedback,
@@ -23,19 +25,19 @@ import Animated, {
     useSharedValue,
     withSpring,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function FeedbackButton() {
     const { session } = useSession();
+    const { t } = useTranslation();
     const colorScheme = useColorScheme() ?? 'light';
     const theme = Colors[colorScheme];
-    const insets = useSafeAreaInsets();
     const accent = AccentPalette[0];
 
     const [modalVisible, setModalVisible] = useState(false);
     const [message, setMessage] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [submitted, setSubmitted] = useState(false);
+    const [failed, setFailed] = useState(false);
 
     const checkmarkScale = useSharedValue(0);
 
@@ -58,6 +60,7 @@ export default function FeedbackButton() {
         if (!trimmed || submitting) return;
 
         setSubmitting(true);
+        setFailed(false);
         try {
             const { error } = await supabase.from('feedback').insert({
                 message: trimmed,
@@ -73,6 +76,7 @@ export default function FeedbackButton() {
             }, 1800);
         } catch (error) {
             void logError(error, 'feedback-button/submit');
+            setFailed(true);
         } finally {
             setSubmitting(false);
         }
@@ -82,35 +86,22 @@ export default function FeedbackButton() {
         if (submitting) return;
         setMessage('');
         setSubmitted(false);
+        setFailed(false);
         setModalVisible(false);
     };
 
     return (
         <>
-            {/* Floating button */}
-            <TouchableOpacity
+            {/* Bare icon in the Profile header, beside settings (was a floating
+                yellow circle; owner dislikes icons on coloured backgrounds). */}
+            <IconButton
+                icon="chatbubble-outline"
+                variant="plain"
+                size={40}
+                color={theme.textMuted}
+                accessibilityLabel={t('feedbackTitle')}
                 onPress={() => setModalVisible(true)}
-                activeOpacity={0.85}
-                style={{
-                    position: 'absolute',
-                    bottom: insets.bottom + 80,
-                    right: Spacing.lg,
-                    width: 52,
-                    height: 52,
-                    borderRadius: 26,
-                    backgroundColor: accent,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    shadowColor: '#000',
-                    shadowOffset: { width: 0, height: 4 },
-                    shadowOpacity: 0.15,
-                    shadowRadius: 10,
-                    elevation: 5,
-                    zIndex: 9999,
-                }}
-            >
-                <Ionicons name="chatbubble-outline" size={22} color="#fff" />
-            </TouchableOpacity>
+            />
 
             {/* Feedback modal */}
             <Modal
@@ -132,14 +123,9 @@ export default function FeedbackButton() {
                             borderBottomWidth: 1,
                             borderBottomColor: theme.border,
                         }}>
-                            <Text style={{
-                                fontSize: 20,
-                                fontWeight: roundedWeight('700'),
-                                color: theme.text,
-                                fontFamily: roundedFont('700'),
-                            }}>
-                                Send Feedback
-                            </Text>
+                            <ThemedText type="title2" accessibilityRole="header">
+                                {t('feedbackTitle')}
+                            </ThemedText>
                             <TouchableOpacity
                                 onPress={handleClose}
                                 style={{
@@ -169,24 +155,12 @@ export default function FeedbackButton() {
                                 <Animated.View style={checkmarkStyle}>
                                     <Ionicons name="checkmark-circle" size={72} color={accent} />
                                 </Animated.View>
-                                <Text style={{
-                                    fontSize: 18,
-                                    fontWeight: roundedWeight('700'),
-                                    color: theme.text,
-                                    fontFamily: roundedFont('700'),
-                                    marginTop: Spacing.md,
-                                }}>
-                                    Thank you!
-                                </Text>
-                                <Text style={{
-                                    fontSize: 14,
-                                    color: theme.secondary,
-                                    fontFamily: roundedFont('400'),
-                                    marginTop: Spacing.xs,
-                                    textAlign: 'center',
-                                }}>
-                                    Your feedback helps us improve Selida.
-                                </Text>
+                                <ThemedText type="title3" style={{ marginTop: Spacing.md }}>
+                                    {t('feedbackThanks')}
+                                </ThemedText>
+                                <ThemedText type="subhead" muted style={{ marginTop: Spacing.xs, textAlign: 'center' }}>
+                                    {t('feedbackThanksBody')}
+                                </ThemedText>
                             </Animated.View>
                         ) : (
                             /* Form */
@@ -194,14 +168,9 @@ export default function FeedbackButton() {
                                 entering={FadeInDown.duration(200).springify().damping(18)}
                                 style={{ padding: Spacing.lg, flex: 1 }}
                             >
-                                <Text style={{
-                                    fontSize: 14,
-                                    color: theme.secondary,
-                                    fontFamily: roundedFont('400'),
-                                    marginBottom: Spacing.md,
-                                }}>
-                                    Tell us what you think, report a bug, or suggest an improvement.
-                                </Text>
+                                <ThemedText type="subhead" muted style={{ marginBottom: Spacing.md }}>
+                                    {t('feedbackIntro')}
+                                </ThemedText>
 
                                 <TextInput
                                     style={{
@@ -217,13 +186,19 @@ export default function FeedbackButton() {
                                         fontFamily: roundedFont('400'),
                                         textAlignVertical: 'top',
                                     }}
-                                    placeholder="Your feedback..."
+                                    placeholder={t('feedbackPlaceholder')}
                                     placeholderTextColor={theme.secondary}
                                     value={message}
                                     onChangeText={setMessage}
                                     multiline
                                     autoFocus
                                 />
+
+                                {failed ? (
+                                    <ThemedText type="footnote" accessibilityLiveRegion="polite" style={{ color: theme.destructive, marginTop: Spacing.sm }}>
+                                        {t('feedbackFailed')}
+                                    </ThemedText>
+                                ) : null}
 
                                 <TouchableOpacity
                                     onPress={handleSubmit}
@@ -242,14 +217,9 @@ export default function FeedbackButton() {
                                     {submitting ? (
                                         <ActivityIndicator color="#fff" size="small" />
                                     ) : (
-                                        <Text style={{
-                                            fontSize: 16,
-                                            fontWeight: roundedWeight('700'),
-                                            color: '#fff',
-                                            fontFamily: roundedFont('700'),
-                                        }}>
-                                            Submit
-                                        </Text>
+                                        <ThemedText type="callout" style={{ color: '#fff', fontWeight: '700' }}>
+                                            {t('feedbackSubmit')}
+                                        </ThemedText>
                                     )}
                                 </TouchableOpacity>
                             </Animated.View>

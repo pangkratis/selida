@@ -2,28 +2,33 @@ import { useSession } from '@/app/ctx';
 import { ThemedText } from '@/components/themed-text';
 import { useTranslation } from 'react-i18next';
 import { TAB_BAR_CONTENT_CLEARANCE } from '@/constants/tab-bar';
-import { AccentPalette, BorderRadius, Colors, Spacing, mixHex, roundedFont, toTransparent } from '@/constants/theme';
+import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/ui/icon-button';
+import { ListRow } from '@/components/ui/list-row';
+import { SectionHeader } from '@/components/ui/section-header';
+import { Icons3D } from '@/constants/icons3d';
+import { BorderRadius, Colors, Elevation, Spacing, toTransparent } from '@/constants/theme';
 import { ReadingListItem } from '@/constants/types';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { logError } from '@/services/errorLog';
 import { setMyRating } from '@/services/ratings';
 import { supabase } from "@/services/supabaseConfig";
 import { logUserActivity } from '@/services/userActivity';
-import { Ionicons } from '@expo/vector-icons';
 import FeedbackButton from '@/components/feedback-button';
 import RatingPrompt from '@/components/rating-prompt';
 import ReaderProfileCard from '@/components/reader-profile-card';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
     ActivityIndicator,
+    Animated,
     Modal,
     Pressable,
     ScrollView,
-    TouchableOpacity,
+    StyleSheet,
     View,
 } from 'react-native';
 
@@ -33,51 +38,34 @@ type ShelfKey = 'reading' | 'wishlist' | 'finished';
 
 /* ── Shelf sub-components ───────────────────────────────────────── */
 
-function SeeAllDots({ onPress }: { onPress: () => void }) {
-    return (
-        <TouchableOpacity onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 4, paddingLeft: 8 }}>
-            {[AccentPalette[0], AccentPalette[1], AccentPalette[2]].map((color, i) => (
-                <View key={i} style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: color }} />
-            ))}
-        </TouchableOpacity>
-    );
-}
-
-function ShelfHeader({ title, theme, onSeeAll }: { title: string; theme: typeof Colors.light; onSeeAll?: () => void }) {
-    return (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: Spacing.xl, marginBottom: 10 }}>
-            <ThemedText style={{
-                fontSize: 17,
-                fontWeight: '700',
-                fontFamily: roundedFont('700'),
-                color: theme.text,
-                letterSpacing: -0.2,
-            }}>
-                {title}
-            </ThemedText>
-            {onSeeAll && <SeeAllDots onPress={onSeeAll} />}
-        </View>
-    );
-}
+const SHELF_COVER_WIDTH = 108;
 
 function ReadingCard({ item, theme, onPress, onLongPress }: {
     item: ReadingListItem; theme: typeof Colors.light; onPress: () => void; onLongPress: () => void;
 }) {
+    const { t } = useTranslation();
+    const title = item.title || t('unknownTitle');
     return (
-        <TouchableOpacity style={{ width: 108 }} activeOpacity={0.85} onPress={onPress} onLongPress={onLongPress}>
+        <Pressable
+            style={({ pressed }) => [{ width: SHELF_COVER_WIDTH, opacity: pressed ? 0.85 : 1 }]}
+            onPress={onPress}
+            onLongPress={onLongPress}
+            accessibilityRole="button"
+            accessibilityLabel={title}
+        >
             <Image
                 source={{ uri: item.coverUrl ?? undefined }}
-                style={{ width: 108, aspectRatio: 2 / 3, borderRadius: 12, backgroundColor: theme.border }}
+                style={{ width: SHELF_COVER_WIDTH, aspectRatio: 2 / 3, borderRadius: BorderRadius.sm, backgroundColor: theme.border }}
                 contentFit="cover"
                 transition={200}
             />
-            <ThemedText style={{ fontSize: 13, fontWeight: '700', fontFamily: roundedFont('700'), color: theme.text, marginTop: 8, lineHeight: 17 }} numberOfLines={2}>
-                {item.title || 'Unknown Title'}
+            <ThemedText type="footnote" font="serif" style={{ marginTop: Spacing.sm }} numberOfLines={2}>
+                {title}
             </ThemedText>
-            <ThemedText style={{ fontSize: 11.5, fontWeight: '500', fontFamily: roundedFont('500'), color: theme.secondary, marginTop: 2 }} numberOfLines={1}>
-                {item.authors?.join(', ') || 'Unknown Author'}
+            <ThemedText type="caption" muted style={{ marginTop: Spacing.xxs }} numberOfLines={1}>
+                {item.authors?.join(', ') || t('unknownAuthor')}
             </ThemedText>
-        </TouchableOpacity>
+        </Pressable>
     );
 }
 
@@ -86,18 +74,46 @@ function EmptyDashedTile({ theme, text, width = 86 }: { theme: typeof Colors.lig
         <View style={{
             width,
             aspectRatio: 2 / 3,
-            borderRadius: 10,
+            borderRadius: BorderRadius.sm,
             borderWidth: 1.5,
             borderStyle: 'dashed',
             borderColor: theme.border,
             alignItems: 'center',
             justifyContent: 'center',
-            padding: 10,
+            padding: Spacing.sm,
         }}>
-            <ThemedText style={{ fontSize: 12, fontWeight: '500', fontFamily: roundedFont('500'), color: theme.secondary, textAlign: 'center' }} numberOfLines={3}>
+            <ThemedText type="caption" muted style={{ lineHeight: 17, textAlign: 'center' }} numberOfLines={3}>
                 {text}
             </ThemedText>
         </View>
+    );
+}
+
+// Grey cover placeholders while the lists load (same idea as the Home shelf skeleton).
+function ShelvesSkeleton({ theme }: { theme: typeof Colors.light }) {
+    const pulse = useRef(new Animated.Value(0.55)).current;
+    useEffect(() => {
+        const loop = Animated.loop(Animated.sequence([
+            Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
+            Animated.timing(pulse, { toValue: 0.55, duration: 700, useNativeDriver: true }),
+        ]));
+        loop.start();
+        return () => loop.stop();
+    }, [pulse]);
+    const block = theme.border;
+    return (
+        <Animated.View style={{ opacity: pulse }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {[0, 1].map(s => (
+                <View key={s} style={{ marginTop: Spacing.lg, paddingHorizontal: Spacing.screen, gap: Spacing.smd }}>
+                    <View style={{ width: 150, height: 18, borderRadius: BorderRadius.xs, backgroundColor: block }} />
+                    <View style={{ flexDirection: 'row', gap: Spacing.md, overflow: 'hidden' }}>
+                        {[0, 1, 2, 3].map(i => (
+                            <View key={i} style={{ width: SHELF_COVER_WIDTH, aspectRatio: 2 / 3, borderRadius: BorderRadius.sm, backgroundColor: block }} />
+                        ))}
+                    </View>
+                </View>
+            ))}
+        </Animated.View>
     );
 }
 
@@ -115,11 +131,9 @@ export default function ProfileScreen() {
 
     const colorScheme = useColorScheme() ?? 'light';
     const theme = Colors[colorScheme];
+    const elevation = Elevation[colorScheme];
 
-    const heroTint = useMemo(
-        () => mixHex(theme.background, AccentPalette[1], colorScheme === 'dark' ? 0.1 : 0.06),
-        [colorScheme, theme.background]
-    );
+    const displayName = user?.displayName?.trim() ?? '';
 
     const scrollRef = useRef<ScrollView>(null);
     const sectionY = useRef<Record<ShelfKey, number>>({ reading: 0, wishlist: 0, finished: 0 });
@@ -267,6 +281,21 @@ export default function ProfileScreen() {
 
     /* ── Render ─────────────────────────────────────────────────── */
 
+    // Each list has one small 3D emoji (same set as Home/Explore): the page's colour details.
+    const shelves = [
+        { key: 'reading' as ShelfKey, title: t('profileCurrentlyReading'), label: t('profileReading'), emoji: Icons3D.books, type: 'user-reading', items: readingBooks, empty: t('profileNoReadingHint') },
+        { key: 'wishlist' as ShelfKey, title: t('profileYourWishlist'), label: t('profileWishlist'), emoji: Icons3D.heart, type: 'user-wishlist', items: wishlistBooks, empty: t('profileNoWishlistHint') },
+        { key: 'finished' as ShelfKey, title: t('profileCompletedBooks'), label: t('profileFinished'), emoji: Icons3D.check, type: 'user-completed', items: finishedBooks, empty: t('profileNoFinishedHint') },
+    ];
+
+    const menuOptions = [
+        { status: 'wishlist' as const, image: Icons3D.heart, label: t('profileMoveToWishlist') },
+        { status: 'reading' as const, image: Icons3D.books, label: t('profileMoveToReading') },
+        { status: 'completed' as const, image: Icons3D.check, label: t('profileMarkFinished') },
+    ].filter(o => o.status !== menuItem?.status);
+    // Menu rows: thin border, no tinted fill (Notion-like, same as the cards).
+    const menuRowStyle = { borderRadius: BorderRadius.md, borderWidth: 1, borderColor: theme.border };
+
     return (
         <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
             <View style={{ flex: 1 }}>
@@ -275,164 +304,98 @@ export default function ProfileScreen() {
                 contentContainerStyle={{ paddingBottom: TAB_BAR_CONTENT_CLEARANCE }}
                 showsVerticalScrollIndicator={false}
             >
-                {/* ── Hero ───────────────────────────────────────── */}
-                <View style={{
-                    backgroundColor: heroTint,
-                    paddingHorizontal: Spacing.xl,
-                    paddingTop: Spacing.lg,
-                    paddingBottom: Spacing.lg,
-                    borderBottomLeftRadius: BorderRadius.pill,
-                    borderBottomRightRadius: BorderRadius.pill,
-                }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.md }}>
-                        <ThemedText style={{ fontSize: 26, fontWeight: '700', fontFamily: roundedFont('700'), color: theme.text, letterSpacing: -0.3 }} numberOfLines={1}>
-                            {t('profileYourLibrary')}
-                        </ThemedText>
-                        <TouchableOpacity
+                {/* ── Identity header: name + "My Library", feedback and settings as bare
+                    icons on the right. No avatar (there is no photo upload, so an initial
+                    circle was just noise). Plain background, no tinted hero. ── */}
+                <View style={{ paddingHorizontal: Spacing.screen, paddingTop: Spacing.md }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs }}>
+                        <View style={{ flex: 1, gap: Spacing.xxs }}>
+                            <ThemedText type="title1" accessibilityRole="header" numberOfLines={1}>
+                                {displayName || t('profileYourLibrary')}
+                            </ThemedText>
+                            {displayName ? (
+                                <ThemedText type="subhead" muted numberOfLines={1}>{t('profileYourLibrary')}</ThemedText>
+                            ) : null}
+                        </View>
+                        <FeedbackButton />
+                        <IconButton
+                            icon="settings-outline"
+                            variant="plain"
+                            size={40}
+                            color={theme.textMuted}
+                            accessibilityLabel={t('settingsTitle')}
                             onPress={() => router.push('/settings')}
-                            activeOpacity={0.7}
-                            style={{ padding: 8 }}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        >
-                            <Ionicons name="settings-outline" size={24} color={theme.secondary} />
-                        </TouchableOpacity>
+                        />
                     </View>
 
-                    {/* ── Counts card ───────────────────────────── */}
-                    <View style={{
+                    {/* ── Counts: three plain numbers with their list's emoji (Beli, Plex) ── */}
+                    <View style={[{
                         flexDirection: 'row',
                         backgroundColor: theme.surface,
-                        borderRadius: BorderRadius.lg,
-                        marginTop: Spacing.md,
-                        overflow: 'hidden',
-                        shadowColor: '#000',
-                        shadowOffset: { width: 0, height: 1 },
-                        shadowOpacity: 0.07,
-                        shadowRadius: 8,
-                        elevation: 2,
-                    }}>
-                        {([
-                            { key: 'reading' as ShelfKey, icon: 'book' as const, labelKey: 'profileReading', color: theme.tabReading, count: readingBooks.length },
-                            { key: 'wishlist' as ShelfKey, icon: 'heart' as const, labelKey: 'profileWishlist', color: theme.tabWishlist, count: wishlistBooks.length },
-                            { key: 'finished' as ShelfKey, icon: 'checkmark-circle' as const, labelKey: 'profileFinished', color: theme.tabFinished, count: finishedBooks.length },
-                        ]).map((col, i) => (
+                        borderRadius: BorderRadius.md,
+                        marginTop: Spacing.lg,
+                    }, elevation.outline]}>
+                        {shelves.map((col, i) => (
                             <React.Fragment key={col.key}>
-                                {i > 0 && <View style={{ width: 1, height: 36, alignSelf: 'center', backgroundColor: theme.border }} />}
-                                <TouchableOpacity
+                                {i > 0 && <View style={{ width: StyleSheet.hairlineWidth, height: 36, alignSelf: 'center', backgroundColor: theme.border }} />}
+                                <Pressable
                                     onPress={() => scrollToSection(col.key)}
-                                    activeOpacity={0.7}
-                                    style={{ flex: 1, alignItems: 'center', paddingVertical: 14, paddingHorizontal: 6 }}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`${col.label}: ${loading ? '' : col.items.length}`}
+                                    style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: Spacing.smd, paddingHorizontal: Spacing.xs, opacity: pressed ? 0.7 : 1 })}
                                 >
-                                    <Ionicons name={col.icon} size={20} color={col.color} />
-                                    <ThemedText style={{ fontSize: 27, lineHeight: 32, fontWeight: '700', fontFamily: roundedFont('700'), color: theme.text, marginTop: 9, letterSpacing: -0.3 }}>
-                                        {loading ? '–' : col.count}
+                                    <Image source={col.emoji} style={{ width: 26, height: 26 }} contentFit="contain" accessible={false} />
+                                    <ThemedText type="title2" style={{ marginTop: Spacing.xs }}>
+                                        {loading ? '–' : col.items.length}
                                     </ThemedText>
-                                    <ThemedText style={{ fontSize: 11, fontWeight: '600', fontFamily: roundedFont('600'), color: theme.secondary, marginTop: 4 }}>
-                                        {t(col.labelKey)}
+                                    <ThemedText type="caption" muted>
+                                        {col.label}
                                     </ThemedText>
-                                </TouchableOpacity>
+                                </Pressable>
                             </React.Fragment>
                         ))}
                     </View>
                 </View>
 
-                {loading && (
-                    <View style={{ padding: Spacing.xl, alignItems: 'center' }}>
-                        <ActivityIndicator color={AccentPalette[1]} />
-                    </View>
-                )}
+                {loading && <ShelvesSkeleton theme={theme} />}
 
                 {!loading && (
                     <>
                         {/* ── Reader type + stats ───────────────── */}
                         <ReaderProfileCard refreshKey={readingList} />
 
-                        {/* ── Currently reading ─────────────────── */}
-                        <View
-                            style={{ marginTop: Spacing.lg }}
-                            onLayout={(e) => { sectionY.current.reading = e.nativeEvent.layout.y; }}
-                        >
-                            <ShelfHeader
-                                title={t('profileCurrentlyReading')}
-                                theme={theme}
-                                onSeeAll={() => router.push({ pathname: '/book-list', params: { title: t('profileCurrentlyReading'), type: 'user-reading' } })}
-                            />
-                            {readingBooks.length === 0 ? (
-                                <View style={{ paddingHorizontal: Spacing.xl }}>
-                                    <EmptyDashedTile theme={theme} text={t('profileNoReadingHint')} width={108} />
-                                </View>
-                            ) : (
-                                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: Spacing.xl, gap: 14 }}>
-                                    {readingBooks.map((item) => (
-                                        <ReadingCard
-                                            key={item.bookId || item.id}
-                                            item={item}
-                                            theme={theme}
-                                            onPress={() => navigateToBook(item)}
-                                            onLongPress={() => setMenuItem(item)}
-                                        />
-                                    ))}
-                                </ScrollView>
-                            )}
-                        </View>
-
-                        {/* ── Wishlist ───────────────────────────── */}
-                        <View
-                            style={{ marginTop: Spacing.lg }}
-                            onLayout={(e) => { sectionY.current.wishlist = e.nativeEvent.layout.y; }}
-                        >
-                            <ShelfHeader
-                                title={t('profileYourWishlist')}
-                                theme={theme}
-                                onSeeAll={() => router.push({ pathname: '/book-list', params: { title: t('profileYourWishlist'), type: 'user-wishlist' } })}
-                            />
-                            {wishlistBooks.length === 0 ? (
-                                <View style={{ paddingHorizontal: Spacing.xl }}>
-                                    <EmptyDashedTile theme={theme} text={t('profileNoWishlistHint')} width={108} />
-                                </View>
-                            ) : (
-                                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: Spacing.xl, gap: 14 }}>
-                                    {wishlistBooks.map((item) => (
-                                        <ReadingCard
-                                            key={item.bookId || item.id}
-                                            item={item}
-                                            theme={theme}
-                                            onPress={() => navigateToBook(item)}
-                                            onLongPress={() => setMenuItem(item)}
-                                        />
-                                    ))}
-                                </ScrollView>
-                            )}
-                        </View>
-
-                        {/* ── Finished ───────────────────────────── */}
-                        <View
-                            style={{ marginTop: Spacing.lg }}
-                            onLayout={(e) => { sectionY.current.finished = e.nativeEvent.layout.y; }}
-                        >
-                            <ShelfHeader
-                                title={t('profileCompletedBooks')}
-                                theme={theme}
-                                onSeeAll={() => router.push({ pathname: '/book-list', params: { title: t('profileCompletedBooks'), type: 'user-completed' } })}
-                            />
-                            {finishedBooks.length === 0 ? (
-                                <View style={{ paddingHorizontal: Spacing.xl }}>
-                                    <EmptyDashedTile theme={theme} text={t('profileNoFinishedHint')} width={108} />
-                                </View>
-                            ) : (
-                                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: Spacing.xl, gap: 14 }}>
-                                    {finishedBooks.map((item) => (
-                                        <ReadingCard
-                                            key={item.bookId || item.id}
-                                            item={item}
-                                            theme={theme}
-                                            onPress={() => navigateToBook(item)}
-                                            onLongPress={() => setMenuItem(item)}
-                                        />
-                                    ))}
-                                </ScrollView>
-                            )}
-                        </View>
+                        {/* ── Reading / Wishlist / Finished shelves ─ */}
+                        {shelves.map(shelf => (
+                            <View
+                                key={shelf.key}
+                                style={{ marginTop: Spacing.lg }}
+                                onLayout={(e) => { sectionY.current[shelf.key] = e.nativeEvent.layout.y; }}
+                            >
+                                <SectionHeader
+                                    title={shelf.title}
+                                    actionLabel={t('seeAll')}
+                                    onAction={() => router.push({ pathname: '/book-list', params: { title: shelf.title, type: shelf.type } })}
+                                    style={{ paddingHorizontal: Spacing.screen, marginBottom: Spacing.smd }}
+                                />
+                                {shelf.items.length === 0 ? (
+                                    <View style={{ paddingHorizontal: Spacing.screen }}>
+                                        <EmptyDashedTile theme={theme} text={shelf.empty} width={SHELF_COVER_WIDTH} />
+                                    </View>
+                                ) : (
+                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: Spacing.screen, gap: Spacing.md }}>
+                                        {shelf.items.map((item) => (
+                                            <ReadingCard
+                                                key={item.bookId || item.id}
+                                                item={item}
+                                                theme={theme}
+                                                onPress={() => navigateToBook(item)}
+                                                onLongPress={() => setMenuItem(item)}
+                                            />
+                                        ))}
+                                    </ScrollView>
+                                )}
+                            </View>
+                        ))}
                     </>
                 )}
 
@@ -456,8 +419,6 @@ export default function ProfileScreen() {
             />
             </View>
 
-            <FeedbackButton />
-
             <RatingPrompt
                 visible={!!ratingFor}
                 bookTitle={ratingFor?.title}
@@ -478,187 +439,61 @@ export default function ProfileScreen() {
                 onRequestClose={() => setMenuItem(null)}
             >
                 <Pressable
-                    style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }}
+                    style={{ flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.45)', justifyContent: 'flex-end' }}
                     onPress={() => setMenuItem(null)}
+                    accessibilityLabel={t('profileCancel')}
                 >
                     <Pressable onPress={() => {}}>
-                        <View style={{
+                        <View style={[{
                             backgroundColor: theme.surface,
-                            borderTopLeftRadius: 28,
-                            borderTopRightRadius: 28,
-                            paddingTop: 12,
-                            paddingBottom: 36,
-                            paddingHorizontal: Spacing.xl,
-                            shadowColor: '#000',
-                            shadowOffset: { width: 0, height: -4 },
-                            shadowOpacity: 0.12,
-                            shadowRadius: 20,
-                            elevation: 16,
-                        }}>
+                            borderTopLeftRadius: BorderRadius.xl,
+                            borderTopRightRadius: BorderRadius.xl,
+                            paddingTop: Spacing.smd,
+                            paddingBottom: Spacing.xl,
+                            paddingHorizontal: Spacing.screen,
+                            gap: Spacing.sm,
+                        }, elevation.floating]}>
                             {/* Grabber */}
                             <View style={{
                                 width: 36,
                                 height: 4,
-                                borderRadius: 2,
+                                borderRadius: BorderRadius.xs,
                                 backgroundColor: theme.border,
                                 alignSelf: 'center',
-                                marginBottom: 20,
-                                opacity: 0.5,
+                                marginBottom: Spacing.smd,
                             }} />
 
-                            {/* Book title */}
-                            <ThemedText style={{
-                                fontSize: 16,
-                                fontWeight: '700',
-                                color: theme.text,
-                                fontFamily: roundedFont('700'),
-                                marginBottom: 20,
-                                letterSpacing: -0.3,
-                            }} numberOfLines={1}>
+                            <ThemedText type="title3" font="serif" style={{ marginBottom: Spacing.smd }} numberOfLines={1}>
                                 {menuItem?.title || 'Book'}
                             </ThemedText>
 
-                            {/* Status options */}
-                            {menuItem?.status !== 'wishlist' && (
-                                <TouchableOpacity
-                                    onPress={() => handleStatusChange('wishlist')}
-                                    activeOpacity={0.75}
-                                    style={{
-                                        flexDirection: 'row',
-                                        alignItems: 'center',
-                                        gap: 14,
-                                        paddingVertical: 14,
-                                        paddingHorizontal: 16,
-                                        borderRadius: 16,
-                                        backgroundColor: theme.tabWishlist + '18',
-                                        marginBottom: 10,
-                                    }}
-                                >
-                                    <View style={{
-                                        width: 36, height: 36, borderRadius: 18,
-                                        backgroundColor: theme.tabWishlist + '28',
-                                        alignItems: 'center', justifyContent: 'center',
-                                    }}>
-                                        <Ionicons name="heart" size={18} color={theme.tabWishlist} />
-                                    </View>
-                                    <ThemedText style={{
-                                        fontSize: 15, fontWeight: '600',
-                                        color: theme.text, fontFamily: roundedFont('600'),
-                                    }}>
-                                        {t('profileMoveToWishlist')}
-                                    </ThemedText>
-                                </TouchableOpacity>
-                            )}
-
-                            {menuItem?.status !== 'reading' && (
-                                <TouchableOpacity
-                                    onPress={() => handleStatusChange('reading')}
-                                    activeOpacity={0.75}
-                                    style={{
-                                        flexDirection: 'row',
-                                        alignItems: 'center',
-                                        gap: 14,
-                                        paddingVertical: 14,
-                                        paddingHorizontal: 16,
-                                        borderRadius: 16,
-                                        backgroundColor: theme.tabReading + '18',
-                                        marginBottom: 10,
-                                    }}
-                                >
-                                    <View style={{
-                                        width: 36, height: 36, borderRadius: 18,
-                                        backgroundColor: theme.tabReading + '28',
-                                        alignItems: 'center', justifyContent: 'center',
-                                    }}>
-                                        <Ionicons name="book" size={18} color={theme.tabReading} />
-                                    </View>
-                                    <ThemedText style={{
-                                        fontSize: 15, fontWeight: '600',
-                                        color: theme.text, fontFamily: roundedFont('600'),
-                                    }}>
-                                        {t('profileMoveToReading')}
-                                    </ThemedText>
-                                </TouchableOpacity>
-                            )}
-
-                            {menuItem?.status !== 'completed' && (
-                                <TouchableOpacity
-                                    onPress={() => handleStatusChange('completed')}
-                                    activeOpacity={0.75}
-                                    style={{
-                                        flexDirection: 'row',
-                                        alignItems: 'center',
-                                        gap: 14,
-                                        paddingVertical: 14,
-                                        paddingHorizontal: 16,
-                                        borderRadius: 16,
-                                        backgroundColor: theme.tabFinished + '18',
-                                        marginBottom: 10,
-                                    }}
-                                >
-                                    <View style={{
-                                        width: 36, height: 36, borderRadius: 18,
-                                        backgroundColor: theme.tabFinished + '28',
-                                        alignItems: 'center', justifyContent: 'center',
-                                    }}>
-                                        <Ionicons name="checkmark-circle" size={18} color={theme.tabFinished} />
-                                    </View>
-                                    <ThemedText style={{
-                                        fontSize: 15, fontWeight: '600',
-                                        color: theme.text, fontFamily: roundedFont('600'),
-                                    }}>
-                                        {t('profileMarkFinished')}
-                                    </ThemedText>
-                                </TouchableOpacity>
-                            )}
-
-                            <TouchableOpacity
+                            {menuOptions.map(o => (
+                                <ListRow
+                                    key={o.status}
+                                    title={o.label}
+                                    image={o.image}
+                                    trailing={null}
+                                    onPress={() => handleStatusChange(o.status)}
+                                    style={menuRowStyle}
+                                />
+                            ))}
+                            <ListRow
+                                title={t('profileRemoveFromList')}
+                                icon="trash-outline"
+                                bareIcon
+                                destructive
+                                trailing={null}
                                 onPress={() => handleStatusChange(null)}
-                                activeOpacity={0.75}
-                                style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    gap: 14,
-                                    paddingVertical: 14,
-                                    paddingHorizontal: 16,
-                                    borderRadius: 16,
-                                    backgroundColor: theme.error + '12',
-                                    marginBottom: 16,
-                                }}
-                            >
-                                <View style={{
-                                    width: 36, height: 36, borderRadius: 18,
-                                    backgroundColor: theme.error + '22',
-                                    alignItems: 'center', justifyContent: 'center',
-                                }}>
-                                    <Ionicons name="trash-outline" size={18} color={theme.error} />
-                                </View>
-                                <ThemedText style={{
-                                    fontSize: 15, fontWeight: '600',
-                                    color: theme.error, fontFamily: roundedFont('600'),
-                                }}>
-                                    {t('profileRemoveFromList')}
-                                </ThemedText>
-                            </TouchableOpacity>
+                                style={menuRowStyle}
+                            />
 
-                            {/* Cancel */}
-                            <TouchableOpacity
+                            <Button
+                                label={t('profileCancel')}
+                                variant="secondary"
+                                fullWidth
                                 onPress={() => setMenuItem(null)}
-                                activeOpacity={0.7}
-                                style={{
-                                    paddingVertical: 14,
-                                    borderRadius: 16,
-                                    backgroundColor: theme.background,
-                                    alignItems: 'center',
-                                }}
-                            >
-                                <ThemedText style={{
-                                    fontSize: 15, fontWeight: '600',
-                                    color: theme.secondary, fontFamily: roundedFont('600'),
-                                }}>
-                                    {t('profileCancel')}
-                                </ThemedText>
-                            </TouchableOpacity>
+                                style={{ marginTop: Spacing.sm }}
+                            />
                         </View>
                     </Pressable>
                 </Pressable>

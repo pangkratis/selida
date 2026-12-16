@@ -1,6 +1,6 @@
 import { STAR_COLOR } from '@/components/star-rating';
 import { ThemedText } from '@/components/themed-text';
-import { Colors } from '@/constants/theme';
+import { BorderRadius, Colors, Elevation, Spacing } from '@/constants/theme';
 import { Book } from '@/constants/types';
 import { HomeScrollContext } from '@/hooks/home-scroll-context';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -8,7 +8,8 @@ import { useShelfRatings } from '@/services/ratings';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, FlatList, Modal, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { ActivityIndicator, Animated, FlatList, Modal, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 const CARD_WIDTH = 140;
 const CARD_GAP = 16;
@@ -37,6 +38,8 @@ type HorizontalBookShelfProps = {
   // Carousel: bigger books, every swipe (short or long) moves exactly one book
   // to the centre, the side books shrink and fade. Full-width shelves only.
   snapCenter?: boolean;
+  /** Plain (non-carousel) shelves only: cover width in dp. Default 140. */
+  cardWidth?: number;
 };
 
 export default function HorizontalBookShelf({
@@ -47,9 +50,12 @@ export default function HorizontalBookShelf({
   onEndReached,
   loadingMore = false,
   snapCenter = false,
+  cardWidth: plainCardWidth = CARD_WIDTH,
 }: HorizontalBookShelfProps) {
   const colorScheme = useColorScheme() ?? 'light';
   const theme = Colors[colorScheme];
+  const elevation = Elevation[colorScheme];
+  const { t } = useTranslation();
   const { active, addScrollListener, claimHint } = useContext(HomeScrollContext);
   const containerRef = useRef<View>(null);
   const listRef = useRef<FlatList>(null);
@@ -59,7 +65,7 @@ export default function HorizontalBookShelf({
 
   const cardWidth = snapCenter
     ? Math.round(Math.min(CAROUSEL_MAX_WIDTH, Math.max(CAROUSEL_MIN_WIDTH, width * CAROUSEL_WIDTH_SHARE)))
-    : CARD_WIDTH;
+    : plainCardWidth;
   const coverHeight = Math.round(cardWidth * COVER_RATIO);
   const step = cardWidth + CARD_GAP;
   // The shelf opens as a plain row from the left margin with nothing highlighted
@@ -142,7 +148,8 @@ export default function HorizontalBookShelf({
         data={books}
         horizontal
         showsHorizontalScrollIndicator={false}
-        decelerationRate="fast"
+        // Carousel steps one book at a time; plain shelves scroll freely with normal momentum.
+        decelerationRate={snapCenter ? 'fast' : 'normal'}
         snapToOffsets={snapOffsets}
         disableIntervalMomentum={snapCenter}
         onScrollBeginDrag={snapCenter ? handleDragStart : undefined}
@@ -177,37 +184,46 @@ export default function HorizontalBookShelf({
           }
           return (
             <Animated.View style={[{ width: cardWidth }, focus]}>
-              <TouchableOpacity
+              <Pressable
                 onPress={() => onPressBook(item)}
                 onLongPress={() => { if (item.coverUrl) setPreviewCover(item.coverUrl); }}
                 delayLongPress={350}
-                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={[item.title, item.authors?.[0]].filter(Boolean).join(', ')}
+                style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
               >
-                <Image
-                  source={{ uri: item.coverUrl || undefined }}
-                  style={[styles.bookCover, { width: cardWidth, height: coverHeight, backgroundColor: theme.border }]}
-                  contentFit="cover"
-                  transition={200}
-                />
-                <ThemedText style={[styles.bookTitle, snapCenter && styles.bookTitleLarge]} numberOfLines={1}>
-                  {item.title || 'Unknown Title'}
+                <View style={[styles.coverFrame, elevation.card]}>
+                  <Image
+                    source={{ uri: item.coverUrl || undefined }}
+                    style={[styles.bookCover, { width: cardWidth, height: coverHeight, backgroundColor: theme.border }]}
+                    contentFit="cover"
+                    transition={200}
+                  />
+                </View>
+                <ThemedText
+                  type={snapCenter ? 'subhead' : 'footnote'}
+                  font="serif"
+                  style={[styles.bookTitle, snapCenter && styles.centred]}
+                  numberOfLines={1}
+                >
+                  {item.title || t('unknownTitle')}
                 </ThemedText>
                 {/* Author, then the average if there is one: the author is cut short
                     (…) so the rating always fits. Carousel: the pair is centred. */}
                 <View style={[styles.authorRow, snapCenter ? styles.authorRowCentred : styles.authorRowSpread]}>
-                  <ThemedText style={[styles.bookAuthor, snapCenter && styles.bookAuthorLarge, styles.authorText, { color: theme.secondary }]} numberOfLines={1}>
-                    {item.authors?.[0] || 'Unknown Author'}
+                  <ThemedText type={snapCenter ? 'footnote' : 'caption'} muted style={[styles.bookAuthor, snapCenter && styles.centred, styles.authorText]} numberOfLines={1}>
+                    {item.authors?.[0] || t('unknownAuthor')}
                   </ThemedText>
                   {ratings.has(item.id) && (
                     <View style={styles.rating}>
                       <Ionicons name="star" size={snapCenter ? 14 : 13} color={STAR_COLOR} />
-                      <ThemedText style={[styles.ratingText, snapCenter && styles.bookAuthorLarge, { color: theme.secondary }]}>
+                      <ThemedText type={snapCenter ? 'footnote' : 'caption'} muted style={styles.ratingText}>
                         {ratings.get(item.id)!.average.toFixed(1)}
                       </ThemedText>
                     </View>
                   )}
                 </View>
-              </TouchableOpacity>
+              </Pressable>
             </Animated.View>
           );
         }}
@@ -220,8 +236,8 @@ export default function HorizontalBookShelf({
       />
 
       <Modal visible={!!previewCover} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setPreviewCover(null)}>
-        <Pressable style={styles.backdrop} onPress={() => setPreviewCover(null)}>
-          <View style={{ width: width * 0.85, aspectRatio: 0.67, borderRadius: 14, overflow: 'hidden' }}>
+        <Pressable style={styles.backdrop} onPress={() => setPreviewCover(null)} accessibilityRole="button" accessibilityLabel={t('a11yClose')}>
+          <View style={{ width: width * 0.85, aspectRatio: 0.67, borderRadius: BorderRadius.md, overflow: 'hidden' }}>
             <Image
               source={{ uri: previewCover || undefined }}
               style={{ width: '100%', height: '100%' }}
@@ -236,27 +252,23 @@ export default function HorizontalBookShelf({
 }
 
 const styles = StyleSheet.create({
+  coverFrame: {
+    borderRadius: BorderRadius.sm,
+    marginBottom: Spacing.smd,
+  },
   bookCover: {
-    borderRadius: 12,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 3,
+    borderRadius: BorderRadius.sm,
   },
   bookTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 4,
+    marginBottom: Spacing.xxs,
   },
   bookAuthor: {
-    fontSize: 12,
+    fontWeight: '400',
   },
   authorRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: Spacing.xs,
   },
   authorRowCentred: {
     justifyContent: 'center',
@@ -270,19 +282,13 @@ const styles = StyleSheet.create({
   rating: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: Spacing.xxs,
     flexShrink: 0,
   },
   ratingText: {
-    fontSize: 12,
     fontWeight: '600',
   },
-  bookTitleLarge: {
-    fontSize: 15.5,
-    textAlign: 'center',
-  },
-  bookAuthorLarge: {
-    fontSize: 13,
+  centred: {
     textAlign: 'center',
   },
   separator: {
@@ -295,7 +301,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.75)',
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -1,13 +1,18 @@
 import { ThemedText } from '@/components/themed-text';
 import { caps } from '@/constants/text';
-import { AccentPalette, BorderRadius, Colors, Spacing, mixHex, roundedFont } from '@/constants/theme';
+import { Card } from '@/components/ui/card';
+import { Chip } from '@/components/ui/chip';
+import { GENRE_ICONS_3D, Icons3D } from '@/constants/icons3d';
+import { readerTypeIcon } from '@/constants/reader-type-icons';
+import { AccentPalette, BorderRadius, Colors, Spacing, mixHex, Overline } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { logError } from '@/services/errorLog';
 import { ReaderProfile, fetchReaderProfile } from '@/services/reader-profile';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { LayoutAnimation, Pressable, View } from 'react-native';
 
 // The reader type itself is chosen and named in the database
 // (get_reader_profile, migrations 41 + 48; names editable in reader_archetypes /
@@ -16,8 +21,6 @@ const MIX_SLICES = 3;
 // Literature is a catch-all genre: when it is at least this share of the genre
 // mix the bar says nothing, so it shows the reader's themes instead.
 const LITERATURE_DOMINANT = 0.7;
-
-type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 type Props = {
     /** Changes whenever the reading list reloads, so the card refreshes with it. */
@@ -30,6 +33,8 @@ export default function ReaderProfileCard({ refreshKey }: Props) {
     const theme = Colors[colorScheme];
     const isGreek = i18n.language.startsWith('el');
     const [profile, setProfile] = useState<ReaderProfile | null>(null);
+    // Collapsed by default: just the type's name; tap to see tagline, moods and the mix.
+    const [expanded, setExpanded] = useState(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -46,8 +51,8 @@ export default function ReaderProfileCard({ refreshKey }: Props) {
         const type = rt ? {
             title: `${isGreek ? rt.noun_el : rt.noun_en} ${isGreek ? rt.of_el : rt.of_en}`,
             tagline: isGreek ? rt.tagline_el : rt.tagline_en,
-            // An icon name edited in the dashboard might not exist — fall back to a book.
-            icon: (rt.icon in Ionicons.glyphMap ? rt.icon : 'book') as IconName,
+            // The type's clay mascot (mood's, else genre's); else the genre's clay icon, else books.
+            image: readerTypeIcon(rt) ?? GENRE_ICONS_3D[rt.genre] ?? Icons3D.books,
         } : null;
         const moods = (profile.moods ?? []).map(m => isGreek ? m.label_el : m.label_en);
 
@@ -77,80 +82,83 @@ export default function ReaderProfileCard({ refreshKey }: Props) {
     if (!profile || !view) return null;
 
     const accent = AccentPalette[1];
-    const ink = mixHex(accent, theme.text, colorScheme === 'dark' ? 0.1 : 0.4);
-    const track = mixHex(theme.surface, theme.secondary, colorScheme === 'dark' ? 0.3 : 0.18);
+    const track = mixHex(theme.surface, theme.textMuted, colorScheme === 'dark' ? 0.3 : 0.18);
     const pct = (share: number) => `${Math.max(1, Math.round(share * 100))}%`;
 
     return (
-        <View style={{ paddingHorizontal: Spacing.xl, marginTop: Spacing.md }}>
+        <View style={{ paddingHorizontal: Spacing.screen, marginTop: Spacing.md }}>
             {/* ── Reader type ─────────────────────────────────── */}
-            {/* White card with the same soft shadow as the counts card above it. */}
-            <View style={{
-                backgroundColor: theme.surface,
-                borderRadius: BorderRadius.lg,
-                padding: 18,
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 1 },
-                shadowOpacity: 0.07,
-                shadowRadius: 8,
-                elevation: 2,
-            }}>
-                <ThemedText style={{ fontSize: 12, fontWeight: '800', fontFamily: roundedFont('800'), letterSpacing: 1, color: ink }}>
-                    {caps(t('readerTypeEyebrow'))}
-                </ThemedText>
+            <Card padded={false} style={{ padding: Spacing.md, borderWidth: 1, borderColor: theme.border }}>
+                <Pressable
+                    onPress={() => {
+                        if (!view.type) return;
+                        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                        setExpanded(v => !v);
+                    }}
+                    disabled={!view.type}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded }}
+                    accessibilityLabel={view.type ? `${t('readerTypeEyebrow')}: ${view.type.title}` : undefined}
+                >
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <ThemedText type="caption" style={[Overline, { color: theme.text }]}>
+                        {caps(t('readerTypeEyebrow'))}
+                    </ThemedText>
+                    {view.type ? (
+                        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={theme.textMuted} />
+                    ) : null}
+                </View>
 
                 {view.type ? (
                     <>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 10 }}>
-                            <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: accent, alignItems: 'center', justifyContent: 'center' }}>
-                                <Ionicons name={view.type.icon} size={26} color="#fff" />
-                            </View>
-                            <View style={{ flex: 1 }}>
-                                <ThemedText style={{ fontSize: 22, lineHeight: 27, fontWeight: '800', fontFamily: roundedFont('800'), color: theme.text }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.smd, marginTop: Spacing.smd }}>
+                            {/* Bare clay mascot, no coloured circle behind it; 52pt so the detail reads. */}
+                            <Image source={view.type.image} style={{ width: 52, height: 52 }} contentFit="contain" accessible={false} />
+                            <View style={{ flex: 1, gap: Spacing.xxs }}>
+                                <ThemedText type="title2">
                                     {view.type.title}
                                 </ThemedText>
-                                <ThemedText style={{ fontSize: 14, lineHeight: 19, fontWeight: '500', fontFamily: roundedFont('500'), color: theme.secondary, marginTop: 3 }}>
+                                <ThemedText type="subhead" muted numberOfLines={expanded ? undefined : 1}>
                                     {view.type.tagline}
                                 </ThemedText>
                             </View>
                         </View>
 
+                        {expanded && (<>
                         {view.moods.length > 0 && (
-                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 14 }}>
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginTop: Spacing.md }}>
                                 {view.moods.map(mood => (
-                                    <View key={mood} style={{ borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: mixHex(theme.surface, accent, colorScheme === 'dark' ? 0.22 : 0.1) }}>
-                                        <ThemedText style={{ fontSize: 12.5, fontWeight: '600', fontFamily: roundedFont('600'), color: theme.text }}>
-                                            {mood}
-                                        </ThemedText>
-                                    </View>
+                                    <Chip key={mood} label={mood} color={accent} />
                                 ))}
                             </View>
                         )}
 
+                        {/* Mix bar: a chart, so its slices keep distinct palette colours
+                            (the one-accent rule is for chrome, not data). */}
                         {view.slices.length > 0 && (
-                            <View style={{ marginTop: 16 }}>
-                                <ThemedText style={{ fontSize: 12.5, fontWeight: '600', fontFamily: roundedFont('600'), color: theme.secondary, marginBottom: 8 }}>
+                            <View style={{ marginTop: Spacing.md }}>
+                                <ThemedText type="footnote" muted style={{ fontWeight: '600', marginBottom: Spacing.sm }}>
                                     {view.showThemes ? t('readerMixThemes') : t('readerMixGenres')}
                                 </ThemedText>
-                                <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', backgroundColor: track, gap: 2 }}>
+                                <View style={{ flexDirection: 'row', height: 10, borderRadius: BorderRadius.xs, overflow: 'hidden', backgroundColor: track, gap: 2 }}>
                                     {view.slices.map(s => (
                                         <View key={s.key} style={{ flex: s.share, backgroundColor: s.color }} />
                                     ))}
                                     {view.other > 0.005 && <View style={{ flex: view.other, backgroundColor: track }} />}
                                 </View>
-                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 6, marginTop: 10 }}>
+                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.smd, rowGap: Spacing.xs, marginTop: Spacing.smd }}>
                                     {view.slices.map(s => (
-                                        <View key={s.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: s.color }} />
-                                            <ThemedText style={{ fontSize: 12.5, fontWeight: '600', fontFamily: roundedFont('600'), color: theme.text }}>
-                                                {s.label} <ThemedText style={{ fontSize: 12.5, fontWeight: '500', fontFamily: roundedFont('500'), color: theme.secondary }}>{pct(s.share)}</ThemedText>
+                                        <View key={s.key} style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs }}>
+                                            <View style={{ width: 8, height: 8, borderRadius: BorderRadius.full, backgroundColor: s.color }} />
+                                            <ThemedText type="footnote" style={{ fontWeight: '600' }}>
+                                                {s.label} <ThemedText type="footnote" muted>{pct(s.share)}</ThemedText>
                                             </ThemedText>
                                         </View>
                                     ))}
                                     {view.other > 0.005 && (
-                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: track }} />
-                                            <ThemedText style={{ fontSize: 12.5, fontWeight: '500', fontFamily: roundedFont('500'), color: theme.secondary }}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs }}>
+                                            <View style={{ width: 8, height: 8, borderRadius: BorderRadius.full, backgroundColor: track }} />
+                                            <ThemedText type="footnote" muted>
                                                 {t('readerOther')} {pct(view.other)}
                                             </ThemedText>
                                         </View>
@@ -160,17 +168,19 @@ export default function ReaderProfileCard({ refreshKey }: Props) {
                         )}
 
                         {!view.fromBooks && (
-                            <ThemedText style={{ fontSize: 12.5, lineHeight: 17, fontWeight: '500', fontFamily: roundedFont('500'), color: theme.secondary, marginTop: 12 }}>
+                            <ThemedText type="footnote" muted style={{ marginTop: Spacing.smd }}>
                                 {t('readerTypeFromPicks')}
                             </ThemedText>
                         )}
+                        </>)}
                     </>
                 ) : (
-                    <ThemedText style={{ fontSize: 14.5, lineHeight: 20, fontWeight: '500', fontFamily: roundedFont('500'), color: theme.secondary, marginTop: 8 }}>
+                    <ThemedText type="subhead" muted style={{ marginTop: Spacing.sm }}>
                         {t('readerTypeEmpty')}
                     </ThemedText>
                 )}
-            </View>
+                </Pressable>
+            </Card>
 
         </View>
     );

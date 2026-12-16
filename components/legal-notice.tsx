@@ -28,7 +28,7 @@ export default function LegalNotice({ style }: { style?: StyleProp<TextStyle> })
     return (
         <Text
             style={[{
-                fontSize: 11.5,
+                fontSize: 12,
                 lineHeight: 17,
                 color: theme.secondary,
                 textAlign: 'center',

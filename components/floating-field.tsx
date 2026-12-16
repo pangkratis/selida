@@ -1,13 +1,14 @@
-import { BorderRadius, Colors, Spacing, roundedFont, roundedWeight } from '@/constants/theme';
+import { BorderRadius, Colors, Spacing, roundedFont, roundedWeight, Overline } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
-import { Ionicons } from '@expo/vector-icons';
+import { ThemedText } from '@/components/themed-text';
+import { caps } from '@/constants/text';
+import { IconButton } from '@/components/ui/icon-button';
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
     KeyboardTypeOptions,
-    Text,
     TextInput,
     TextInputProps,
-    TouchableOpacity,
     View,
 } from 'react-native';
 
@@ -26,27 +27,19 @@ export function FloatingFieldShell({
             backgroundColor: theme.surface,
             borderWidth: 1.5,
             borderColor: focused ? accentColor : theme.border,
-            borderRadius: BorderRadius.md,
+            borderRadius: BorderRadius.ms,
             paddingHorizontal: Spacing.md,
-            paddingTop: 10,
-            paddingBottom: 11,
-            shadowColor: focused ? accentColor : '#000',
-            shadowOffset: { width: 0, height: focused ? 0 : 1 },
-            shadowOpacity: focused ? 0.16 : 0.03,
-            shadowRadius: focused ? 8 : 2,
-            elevation: focused ? 2 : 1,
+            paddingTop: Spacing.smd - 2,
+            paddingBottom: Spacing.smd - 1,
+            boxShadow: focused ? `0px 0px 8px ${accentColor}29` : undefined,
         }}>
-            <Text style={{
-                fontSize: 10.5,
-                fontWeight: roundedWeight('700'),
-                fontFamily: roundedFont('700'),
-                letterSpacing: 1,
-                textTransform: 'uppercase',
-                color: focused ? accentColor : theme.secondary,
-                marginBottom: 3,
+            <ThemedText type="caption" style={{
+                ...Overline,
+                color: focused ? accentColor : theme.textMuted,
+                marginBottom: Spacing.xxs,
             }}>
-                {label}
-            </Text>
+                {caps(label)}
+            </ThemedText>
             {children}
         </View>
     );
@@ -79,17 +72,20 @@ export default function FloatingField({
     const theme = Colors[colorScheme];
     const [focused, setFocused] = useState(false);
     const [hidden, setHidden] = useState(!!secureTextEntry);
+    const { t } = useTranslation();
 
     return (
         <View>
-            <FloatingFieldShell label={label} focused={focused} accentColor={error ? theme.error : accentColor} theme={theme}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <FloatingFieldShell label={label} focused={focused} accentColor={error ? theme.destructive : accentColor} theme={theme}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
                     <TextInput
-                        style={{ flex: 1, fontSize: 15, fontFamily: roundedFont('500'), color: theme.text, padding: 0 }}
+                        style={{ flex: 1, fontSize: 15, fontFamily: roundedFont('500'), fontWeight: roundedWeight('500'), color: theme.text, padding: 0 }}
+                        accessibilityLabel={label}
+                        maxFontSizeMultiplier={1.5}
                         value={value}
                         onChangeText={onChangeText}
                         placeholder={placeholder}
-                        placeholderTextColor={theme.secondary}
+                        placeholderTextColor={theme.textMuted}
                         onFocus={() => setFocused(true)}
                         onBlur={() => setFocused(false)}
                         keyboardType={keyboardType}
@@ -98,16 +94,21 @@ export default function FloatingField({
                         secureTextEntry={hidden}
                     />
                     {secureTextEntry && (
-                        <TouchableOpacity onPress={() => setHidden((h) => !h)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                            <Ionicons name={hidden ? 'eye-outline' : 'eye-off-outline'} size={18} color={theme.secondary} />
-                        </TouchableOpacity>
+                        <IconButton
+                            icon={hidden ? 'eye-outline' : 'eye-off-outline'}
+                            variant="plain"
+                            size={28}
+                            color={theme.textMuted}
+                            accessibilityLabel={hidden ? t('a11yShowPassword') : t('a11yHidePassword')}
+                            onPress={() => setHidden((h) => !h)}
+                        />
                     )}
                 </View>
             </FloatingFieldShell>
             {error ? (
-                <Text style={{ fontSize: 12, fontFamily: roundedFont('500'), color: theme.error, marginTop: 5, marginLeft: 4 }}>
+                <ThemedText type="caption" style={{ fontWeight: '500', color: theme.destructive, marginTop: Spacing.xs, marginLeft: Spacing.xs }}>
                     {error}
-                </Text>
+                </ThemedText>
             ) : null}
         </View>
     );

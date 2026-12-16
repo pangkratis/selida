@@ -1,7 +1,9 @@
 import { useSession } from '@/app/ctx';
 import CompactBookGrid from '@/components/compact-book-grid';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, toTransparent } from '@/constants/theme';
+import { EmptyState } from '@/components/ui/empty-state';
+import { NavHeader } from '@/components/ui/nav-header';
+import { Colors, Spacing, toTransparent } from '@/constants/theme';
 import { Book } from '@/constants/types';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { logSearch } from '@/services/analytics';
@@ -9,11 +11,11 @@ import { incrementBookView } from '@/services/bookStats';
 import { logError } from '@/services/errorLog';
 import { supabase } from '@/services/supabaseConfig';
 import { logUserActivity } from '@/services/userActivity';
-import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type GridMode = 'search' | 'all';
@@ -21,6 +23,7 @@ type GridMode = 'search' | 'all';
 export default function BooksGridScreen() {
   const { user } = useSession();
   const router = useRouter();
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{ mode?: string; q?: string; title?: string }>();
 
   const colorScheme = useColorScheme() ?? 'light';
@@ -36,7 +39,7 @@ export default function BooksGridScreen() {
   const mapDocToBook = (id: string, data: any): Book => ({
     id,
     title: data.title,
-    authors: data.authors || ['Unknown Author'],
+    authors: data.authors || [],
     coverUrl: data.coverUrl || null,
     publishedYear: data.publishedYear || null,
     isbn: data.isbn || null,
@@ -117,33 +120,15 @@ export default function BooksGridScreen() {
   return (
     <SafeAreaView edges={['top', 'bottom']} style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={{ flex: 1 }}>
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={[styles.headerButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
-          >
-            <Ionicons name="arrow-back" size={18} color={theme.text} />
-          </TouchableOpacity>
-          <View style={styles.headerTextWrap}>
-            <ThemedText style={styles.headerTitle} numberOfLines={1}>{title}</ThemedText>
-            {!loading && (
-              <ThemedText style={[styles.headerMeta, { color: theme.secondary }]}>
-                {books.length} book{books.length === 1 ? '' : 's'}
-              </ThemedText>
-            )}
-          </View>
-        </View>
+        <NavHeader title={title} subtitle={loading ? undefined : t('listBookCount', { count: books.length })} />
 
         {loading ? (
           <View style={styles.center}>
             <ActivityIndicator size="large" color={theme.primary} />
-            <ThemedText style={[styles.helperText, { color: theme.secondary }]}>Finding books...</ThemedText>
+            <ThemedText type="subhead" muted>{t('listFinding')}</ThemedText>
           </View>
         ) : books.length === 0 ? (
-          <View style={styles.center}>
-            <ThemedText style={styles.emptyEmoji}>📚</ThemedText>
-            <ThemedText style={[styles.helperText, { color: theme.secondary }]}>No books found.</ThemedText>
-          </View>
+          <EmptyState icon="search-outline" title={t('listEmpty')} style={styles.empty} />
         ) : (
           <CompactBookGrid
             books={books}
@@ -167,42 +152,13 @@ export default function BooksGridScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 14,
-  },
-  headerButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTextWrap: {
-    flex: 1,
-    paddingHorizontal: 12,
-  },
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  headerMeta: {
-    fontSize: 12,
-    marginTop: 2,
-  },
   center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
+    gap: Spacing.smd,
   },
-  helperText: { fontSize: 14 },
-  emptyEmoji: { fontSize: 36, lineHeight: 44 },
+  empty: { flex: 1, justifyContent: 'center' },
   fadeBottom: {
     position: 'absolute',
     bottom: 0,

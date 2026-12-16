@@ -27,30 +27,30 @@ export default function RatingPrompt({ visible, bookTitle, initial, onDone }: Pr
         <Modal visible={visible} transparent animationType="fade" onRequestClose={() => onDone(null)}>
             <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: Spacing.lg }} onPress={() => onDone(null)}>
                 <Pressable onPress={() => {}} style={{ backgroundColor: theme.surface, borderRadius: BorderRadius.lg + 4, padding: 22, alignItems: 'center', gap: 10 }}>
-                    <ThemedText style={{ fontSize: 20, fontWeight: '800', fontFamily: roundedFont('800'), color: theme.text }}>
+                    <ThemedText style={{ fontSize: 20, lineHeight: 26, fontWeight: '700', fontFamily: roundedFont('700'), color: theme.text }}>
                         {t('ratingPromptTitle')}
                     </ThemedText>
                     {bookTitle ? (
-                        <ThemedText numberOfLines={2} style={{ fontSize: 14.5, fontWeight: '600', fontFamily: roundedFont('600'), color: theme.secondary, textAlign: 'center' }}>
+                        <ThemedText type="callout" numberOfLines={2} style={{ color: theme.secondary, textAlign: 'center' }}>
                             {bookTitle}
                         </ThemedText>
                     ) : null}
                     <View style={{ marginVertical: 8 }}>
                         <StarRating value={value} size={38} gap={10} onChange={setValue} emptyColor={mixHex(theme.surface, theme.secondary, 0.4)} />
                     </View>
-                    <ThemedText style={{ fontSize: 13, lineHeight: 18, fontWeight: '500', fontFamily: roundedFont('500'), color: theme.secondary, textAlign: 'center' }}>
+                    <ThemedText type="footnote" style={{ color: theme.secondary, textAlign: 'center' }}>
                         {t('ratingPromptBody')}
                     </ThemedText>
                     <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, alignSelf: 'stretch' }}>
                         <TouchableOpacity onPress={() => onDone(null)} style={{ flex: 1, paddingVertical: 13, borderRadius: BorderRadius.pill, alignItems: 'center', backgroundColor: theme.background }}>
-                            <ThemedText style={{ fontSize: 15, fontWeight: '700', fontFamily: roundedFont('700'), color: theme.secondary }}>{t('ratingSkip')}</ThemedText>
+                            <ThemedText type="callout" style={{ fontWeight: '700', color: theme.secondary }}>{t('ratingSkip')}</ThemedText>
                         </TouchableOpacity>
                         <TouchableOpacity
                             onPress={() => value > 0 && onDone(value)}
                             disabled={value === 0}
                             style={{ flex: 1, paddingVertical: 13, borderRadius: BorderRadius.pill, alignItems: 'center', backgroundColor: value > 0 ? theme.tabFinished : mixHex(theme.surface, theme.secondary, 0.2) }}
                         >
-                            <ThemedText style={{ fontSize: 15, fontWeight: '700', fontFamily: roundedFont('700'), color: value > 0 ? '#fff' : theme.secondary }}>{t('ratingSave')}</ThemedText>
+                            <ThemedText type="callout" style={{ fontWeight: '700', color: value > 0 ? '#fff' : theme.secondary }}>{t('ratingSave')}</ThemedText>
                         </TouchableOpacity>
                     </View>
                 </Pressable>

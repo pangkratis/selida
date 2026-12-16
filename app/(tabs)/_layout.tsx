@@ -9,39 +9,41 @@ import { HapticTab } from '@/components/haptic-tab';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { TabOutlineIcon, TabOutlineName } from '@/components/ui/tab-outline-icon';
 import { getTabBarIslandWidth, TAB_BAR_ISLAND_GAP, TAB_BAR_ISLAND_HEIGHT } from '@/constants/tab-bar';
-import { AccentPalette, Colors, mixHex } from '@/constants/theme';
+import { Colors, mixHex } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 /**
- * The focused tab is a solid accent circle with a white filled glyph; the
+ * The focused tab is a soft neutral 56×44 capsule (a light grey tint of the surface) behind a filled
+ * glyph in the text colour; no per-tab colour (owner, 2026-12-11: the coloured circle was too
+ * loud; Goodreads/Notion/Hypelist pill bars mark the selection in grey). The
  * others show a bold outline glyph in the theme's grey icon color (`theme.icon`, softer than
  * the text color, which looked harsh in bold). Bold: SF Symbols weight on iOS, our own SVG
  * outlines elsewhere (Ionicons' outline font has a fixed thin stroke).
  * A plain background + borderRadius renders the same on iOS and Android (the
  * old iOS-only inset `boxShadow` capsule was what Android drew as a square).
  */
-function TabIcon({ name, filledName, focused, accent }: {
+function TabIcon({ name, filledName, focused }: {
   name: TabOutlineName;
   filledName: React.ComponentProps<typeof IconSymbol>['name'];
   focused: boolean;
-  accent: string;
 }) {
   const colorScheme = useColorScheme() ?? 'light';
   const theme = Colors[colorScheme];
   // Light: the theme's icon grey. Dark: that grey pulled 60% toward the text
   // color (≈ #C9D3C9), a soft off-white — plain grey read too dim on the dark bar.
   const inactive = colorScheme === 'dark' ? mixHex(theme.icon, theme.text, 0.6) : theme.icon;
+  const selectedFill = mixHex(theme.surface, theme.text, colorScheme === 'dark' ? 0.14 : 0.07);
 
   return (
-    <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: 56, height: 44, alignItems: 'center', justifyContent: 'center' }}>
       {/* Mounted only while focused: on Android, switching an existing view's
           background from transparent to a color dropped its borderRadius and
           drew a square. A freshly mounted circle always keeps its rounding. */}
       {focused && (
-        <View style={{ position: 'absolute', width: 44, height: 44, borderRadius: 22, backgroundColor: accent }} />
+        <View style={{ position: 'absolute', width: 56, height: 44, borderRadius: 22, backgroundColor: selectedFill }} />
       )}
       {focused ? (
-        <IconSymbol size={22} name={filledName} color="#fff" />
+        <IconSymbol size={22} name={filledName} color={theme.text} />
       ) : Platform.OS === 'ios' ? (
         <IconSymbol size={24} name={name} color={inactive} weight="semibold" />
       ) : (
@@ -86,11 +88,14 @@ function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
           height: TAB_BAR_ISLAND_HEIGHT,
           borderRadius: TAB_BAR_ISLAND_HEIGHT / 2,
           backgroundColor: theme.surface,
+          // Hairline edge like the outline cards; a softer float shadow than before (0.18).
+          borderWidth: 1,
+          borderColor: theme.border,
           shadowColor: '#000',
           shadowOffset: { width: 0, height: 6 },
-          shadowOpacity: 0.18,
+          shadowOpacity: 0.1,
           shadowRadius: 16,
-          elevation: 10,
+          elevation: 6,
         }}>
         {state.routes.map((route, index) => {
           const { options } = descriptors[route.key];
@@ -159,16 +164,15 @@ export default function TabLayout() {
         }),
         transitionSpec: {
           animation: 'timing',
-          config: { duration: 650, easing: Easing.out(Easing.cubic) },
+          config: { duration: 400, easing: Easing.out(Easing.cubic) }, // 650 felt slow (owner, 2026-12-11)
         },
       }}>
       <Tabs.Screen
         name="index"
         options={{
           title: t('tabHome'),
-          tabBarActiveTintColor: AccentPalette[1],
           tabBarIcon: ({ focused }) => (
-            <TabIcon name="house" filledName="house.fill" focused={focused} accent={AccentPalette[1]} />
+            <TabIcon name="house" filledName="house.fill" focused={focused} />
           ),
         }}
       />
@@ -176,9 +180,8 @@ export default function TabLayout() {
         name="explore"
         options={{
           title: t('tabExplore'),
-          tabBarActiveTintColor: AccentPalette[4],
           tabBarIcon: ({ focused }) => (
-            <TabIcon name="safari" filledName="safari.fill" focused={focused} accent={AccentPalette[4]} />
+            <TabIcon name="safari" filledName="safari.fill" focused={focused} />
           ),
         }}
       />
@@ -186,9 +189,8 @@ export default function TabLayout() {
         name="profile"
         options={{
           title: t('tabProfile'),
-          tabBarActiveTintColor: AccentPalette[3],
           tabBarIcon: ({ focused }) => (
-            <TabIcon name="person" filledName="person.fill" focused={focused} accent={AccentPalette[3]} />
+            <TabIcon name="person" filledName="person.fill" focused={focused} />
           ),
         }}
       />

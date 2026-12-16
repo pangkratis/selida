@@ -1,24 +1,30 @@
 import HorizontalBookShelf from '@/components/horizontal-book-shelf';
+import { STAR_COLOR } from '@/components/star-rating';
 import { ThemedText } from '@/components/themed-text';
 import { TAB_BAR_CONTENT_CLEARANCE } from '@/constants/tab-bar';
-import { AccentPalette, Colors, roundedFont, toTransparent } from '@/constants/theme';
+import { SectionHeader } from '@/components/ui/section-header';
+import { getBookType } from '@/constants/book-types';
+import { Icons3D } from '@/constants/icons3d';
+import { BorderRadius, Colors, Elevation, Spacing, toTransparent } from '@/constants/theme';
 import { Book } from '@/constants/types';
 import { HomeScrollContext, HomeScrollContextValue, HomeScrollListener } from '@/hooks/home-scroll-context';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { clearPagedShelfCache, usePagedShelf } from '@/hooks/use-paged-shelf';
 import { logError, reportError } from '@/services/errorLog';
 import { supabase } from '@/services/supabaseConfig';
-import { clearShelfRatingCache } from '@/services/ratings';
+import { clearShelfRatingCache, useShelfRatings } from '@/services/ratings';
 import { getRecommendationPage, invalidateRecommendationsCache } from '@/services/recommendations';
 import { fetchShelfPage } from '@/services/shelves';
 import { logUserActivity } from '@/services/userActivity';
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useNavigation } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Animated, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSession } from '../ctx';
 
@@ -30,6 +36,8 @@ const TOTAL_SECTIONS = 11;
 const INITIAL_REVEALED = 4;
 // A genre or subject heading needs this many books to be worth a shelf.
 const MIN_TOPIC_BOOKS = 40;
+// Home shelf covers: about three and a bit per phone row, like streaming rows.
+const SHELF_COVER_WIDTH = 112;
 
 /* ── Types ─────────────────────────────────────────────────────────── */
 
@@ -52,22 +60,13 @@ const dynamicPlanCache = new Map<string, { plan: DynamicPlan; ts: number }>();
 
 /* ── Helpers ───────────────────────────────────────────────────────── */
 
+// Greeting text plus a clay weather icon for the time of day (sun, sun behind a cloud, moon).
 const getGreeting = () => {
   const hour = new Date().getHours();
-  if (hour < 12) return { key: 'homeGreetingMorning' as const, emoji: '☀️' };
-  if (hour < 17) return { key: 'homeGreetingAfternoon' as const, emoji: '⛅' };
-  return { key: 'homeGreetingEvening' as const, emoji: '🌙' };
+  if (hour < 12) return { key: 'homeGreetingMorning' as const, icon: Icons3D.sun };
+  if (hour < 17) return { key: 'homeGreetingAfternoon' as const, icon: Icons3D.sunCloud };
+  return { key: 'homeGreetingEvening' as const, icon: Icons3D.moon };
 };
-
-function SeeAllDots({ onPress }: { onPress: () => void }) {
-  return (
-    <TouchableOpacity onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 4, paddingLeft: 8 }}>
-      {[AccentPalette[0], AccentPalette[1], AccentPalette[2]].map((color, i) => (
-        <View key={i} style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: color }} />
-      ))}
-    </TouchableOpacity>
-  );
-}
 
 /* ── Dynamic plan computation ──────────────────────────────────────── */
 
@@ -175,6 +174,8 @@ export default function HomeScreen() {
   }, [navigation]);
 
   const { user } = useSession();
+  const firstName = user?.displayName?.trim().split(/\s+/)[0] ?? '';
+  const greeting = getGreeting();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme() ?? 'light';
   const theme = Colors[colorScheme];
@@ -271,16 +272,20 @@ export default function HomeScreen() {
               />
             }
           >
-            <View style={[styles.header, { paddingTop: insets.top + 24 }]}>
-              <ThemedText style={[styles.headerGreeting, { color: theme.secondary }]}>
-                {getGreeting().emoji}  {t(getGreeting().key)},
-              </ThemedText>
-              <ThemedText style={[styles.headerName, { color: theme.text }]}>
-                {user?.displayName || 'Reader'}
-              </ThemedText>
-              <ThemedText style={[styles.headerSubtitle, { color: theme.secondary }]}>
-                {t('homeSubtitle')}
-              </ThemedText>
+            {/* Clay weather icon beside a two-line block: greeting over first name. */}
+            <View style={[styles.header, { paddingTop: insets.top + Spacing.md }]} accessible accessibilityRole="header"
+              accessibilityLabel={firstName ? `${t(greeting.key)}, ${firstName}` : t(greeting.key)}>
+              <View style={styles.greetingRow}>
+                <Image source={greeting.icon} contentFit="contain" style={styles.greetingIcon} />
+                <View style={styles.greetingText}>
+                  <ThemedText type={firstName ? 'title3' : 'title1'} style={firstName ? { color: theme.textMuted } : undefined}>
+                    {firstName ? `${t(greeting.key)},` : t(greeting.key)}
+                  </ThemedText>
+                  {firstName ? (
+                    <ThemedText type="title1" numberOfLines={1}>{firstName}</ThemedText>
+                  ) : null}
+                </View>
+              </View>
             </View>
 
             {/* sections 0–1: always loaded */}
@@ -373,16 +378,19 @@ type PagedShelfSectionProps = {
   activityContext: string;
   readingListEntries: ReadingEntry[];
   seeAllType?: string;
+  /** `featured`: the wide-card row that opens Home (Recommended). */
+  variant?: 'shelf' | 'featured';
+  /** Clay icon before the title. Only Recommended and Trending get one, so it stays a highlight. */
+  icon?: ShelfIcon;
 };
 
 // One shelf that keeps loading as the user scrolls it; "see all" (when given)
 // is the fallback for browsing the same list as a grid.
 function PagedShelfSection({
-  cacheKey, errorContext, load, title, keyPrefix, activityContext, readingListEntries, seeAllType,
+  cacheKey, errorContext, load, title, keyPrefix, activityContext, readingListEntries, seeAllType, variant = 'shelf', icon,
 }: PagedShelfSectionProps) {
   const { user } = useSession();
-  const colorScheme = useColorScheme() ?? 'light';
-  const theme = Colors[colorScheme];
+  const { t } = useTranslation();
   const router = useRouter();
   const { books, loading, loadingMore, loadMore } = usePagedShelf(cacheKey, errorContext, load);
 
@@ -391,35 +399,185 @@ function PagedShelfSection({
     return books.filter(b => !readSet.has(b.id));
   }, [books, readingListEntries]);
 
-  if (loading) return <View style={styles.loadingContainer}><ActivityIndicator size="small" /></View>;
+  if (loading) return <ShelfSkeleton variant={variant} />;
   if (visible.length === 0) return null;
 
   const openSeeAll = () => router.push({ pathname: '/book-list', params: { title, type: seeAllType } });
+  const openBook = (item: Book) => {
+    if (user?.uid) logUserActivity(user.uid, item.id, 'view_details', activityContext);
+    router.push({ pathname: '/book-details', params: { book: JSON.stringify(item) } });
+  };
 
   return (
     <View style={styles.sectionContainer}>
-      {seeAllType ? (
-        <TouchableOpacity style={styles.sectionHeader} activeOpacity={0.7} onPress={openSeeAll}>
-          <ThemedText style={[styles.sectionLabel, { color: theme.secondary }]}>{title}</ThemedText>
-          <SeeAllDots onPress={openSeeAll} />
-        </TouchableOpacity>
+      <SectionHeader
+        title={title}
+        image={icon ? SHELF_ICONS[icon] : undefined}
+        actionLabel={seeAllType ? t('seeAll') : undefined}
+        onAction={seeAllType ? openSeeAll : undefined}
+        style={styles.sectionHeader}
+      />
+      {variant === 'featured' ? (
+        <FeaturedBookRow books={visible} keyPrefix={keyPrefix} onEndReached={loadMore} onPressBook={openBook} />
       ) : (
-        <View style={styles.sectionHeader}>
-          <ThemedText style={[styles.sectionLabel, { color: theme.secondary }]} numberOfLines={1}>{title}</ThemedText>
+        <HorizontalBookShelf
+          books={visible}
+          keyPrefix={keyPrefix}
+          onEndReached={loadMore}
+          loadingMore={loadingMore}
+          cardWidth={SHELF_COVER_WIDTH}
+          onPressBook={openBook}
+        />
+      )}
+    </View>
+  );
+}
+
+/* ── Shelf icons ───────────────────────────────────────────────────── */
+
+// Clay icons only on the two headline shelves; every other title stays plain.
+const SHELF_ICONS = {
+  recommended: Icons3D.sparkles,
+  trending: Icons3D.fire,
+} as const;
+type ShelfIcon = keyof typeof SHELF_ICONS;
+
+/* ── ShelfSkeleton ─────────────────────────────────────────────────── */
+
+// Grey placeholders in the exact footprint of a loading shelf (header + covers,
+// or header + featured card), pulsing gently, so the page doesn't jump on load.
+function ShelfSkeleton({ variant }: { variant: 'shelf' | 'featured' }) {
+  const colorScheme = useColorScheme() ?? 'light';
+  const block = Colors[colorScheme].border;
+  const { width } = useWindowDimensions();
+  const pulse = useRef(new Animated.Value(0.55)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 0.55, duration: 700, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+
+  const line = (w: number | `${number}%`, h: number) => (
+    <View style={{ width: w, height: h, borderRadius: BorderRadius.xs, backgroundColor: block }} />
+  );
+
+  return (
+    <Animated.View style={[styles.sectionContainer, { opacity: pulse }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[styles.sectionHeader, styles.skeletonHeader]}>{line(160, 18)}</View>
+      {variant === 'featured' ? (
+        <View style={styles.featuredRow}>
+          <View style={[styles.featuredCard, { width: Math.round(Math.min(360, width - Spacing.screen * 2 - Spacing.xl))}]}>
+            <View style={[styles.featuredCover, { backgroundColor: block }]} />
+            <View style={[styles.featuredText, { gap: Spacing.sm }]}>
+              {line('90%', 18)}
+              {line('55%', 12)}
+              {line('100%', 10)}
+              {line('80%', 10)}
+            </View>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.skeletonRow}>
+          {[0, 1, 2, 3].map(i => (
+            <View key={i} style={{ width: SHELF_COVER_WIDTH, gap: Spacing.xs }}>
+              <View style={{ width: SHELF_COVER_WIDTH, height: Math.round(SHELF_COVER_WIDTH * 200 / 140), borderRadius: BorderRadius.sm, backgroundColor: block, marginBottom: Spacing.xs }} />
+              {line('85%', 11)}
+              {line('55%', 9)}
+            </View>
+          ))}
         </View>
       )}
-      <HorizontalBookShelf
-        books={visible}
-        keyPrefix={keyPrefix}
-        onEndReached={loadMore}
-        loadingMore={loadingMore}
-        snapCenter
-        onPressBook={(item) => {
-          if (user?.uid) logUserActivity(user.uid, item.id, 'view_details', activityContext);
-          router.push({ pathname: '/book-details', params: { book: JSON.stringify(item) } });
-        }}
-      />
-    </View>
+    </Animated.View>
+  );
+}
+
+/* ── FeaturedBookRow ───────────────────────────────────────────────── */
+
+// Wide cards, one per swipe, so the first row of Home reads as the pick of the
+// day rather than one more shelf (streaming homes open the same way).
+function FeaturedBookRow({ books, keyPrefix, onEndReached, onPressBook }: {
+  books: Book[];
+  keyPrefix: string;
+  onEndReached: () => void;
+  onPressBook: (book: Book) => void;
+}) {
+  const { width } = useWindowDimensions();
+  const colorScheme = useColorScheme() ?? 'light';
+  const theme = Colors[colorScheme];
+  const ratings = useShelfRatings(books.map(b => b.id));
+  const { t, i18n } = useTranslation();
+  const isGreek = i18n.language.startsWith('el');
+  const cardWidth = Math.round(Math.min(360, width - Spacing.screen * 2 - Spacing.xl));
+  const step = cardWidth + Spacing.smd;
+
+  return (
+    <FlatList
+      data={books}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      snapToInterval={step}
+      decelerationRate="fast"
+      disableIntervalMomentum
+      onEndReached={onEndReached}
+      onEndReachedThreshold={2}
+      initialNumToRender={3}
+      extraData={ratings}
+      keyExtractor={(item) => `${keyPrefix}-${item.id}`}
+      contentContainerStyle={styles.featuredRow}
+      renderItem={({ item }) => {
+        const rating = ratings.get(item.id);
+        const bookType = getBookType(item);
+        return (
+          <Pressable
+            onPress={() => onPressBook(item)}
+            accessibilityRole="button"
+            accessibilityLabel={[item.title, item.authors?.[0]].filter(Boolean).join(', ')}
+            style={({ pressed }) => [
+              styles.featuredCard,
+              { width: cardWidth, backgroundColor: theme.surface, opacity: pressed ? 0.85 : 1 },
+              Elevation[colorScheme].outline,
+            ]}
+          >
+            <Image
+              source={{ uri: item.coverUrl || undefined }}
+              style={[styles.featuredCover, { backgroundColor: theme.border }]}
+              contentFit="cover"
+              transition={200}
+            />
+            <View style={styles.featuredText}>
+              <ThemedText type="title3" font="serif" numberOfLines={2}>{item.title || t('unknownTitle')}</ThemedText>
+              <View style={styles.featuredMeta}>
+                <ThemedText type="footnote" muted numberOfLines={1} style={styles.featuredAuthor}>
+                  {item.authors?.[0] || t('unknownAuthor')}
+                </ThemedText>
+                {rating ? (
+                  <View style={styles.featuredRating}>
+                    <Ionicons name="star" size={13} color={STAR_COLOR} />
+                    <ThemedText type="caption" muted>{rating.average.toFixed(1)}</ThemedText>
+                  </View>
+                ) : null}
+              </View>
+              {/* What kind of book: a small clay icon + muted label. */}
+              {bookType ? (
+                <View style={styles.featuredType}>
+                  <Image source={bookType.icon} style={styles.featuredTypeIcon} contentFit="contain" accessible={false} />
+                  <ThemedText type="caption" muted numberOfLines={1}>{isGreek ? bookType.el : bookType.en}</ThemedText>
+                </View>
+              ) : null}
+              {item.description ? (
+                <ThemedText type="footnote" muted numberOfLines={bookType ? 3 : 4} style={styles.featuredDescription}>
+                  {item.description}
+                </ThemedText>
+              ) : null}
+            </View>
+          </Pressable>
+        );
+      }}
+    />
   );
 }
 
@@ -443,6 +601,7 @@ function RecommendationSection({ refreshKey, readingListEntries }: KeyedShelfPro
       activityContext="home_recommendations"
       readingListEntries={readingListEntries}
       seeAllType="recommendations"
+      variant="featured"
     />
   );
 }
@@ -552,8 +711,6 @@ function RecentlyViewedSection({ refreshKey, readingListEntries }: { refreshKey:
   const { user } = useSession();
   const [books, setBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
-  const colorScheme = useColorScheme() ?? 'light';
-  const theme = Colors[colorScheme];
   const router = useRouter();
 
   useEffect(() => {
@@ -600,7 +757,7 @@ function RecentlyViewedSection({ refreshKey, readingListEntries }: { refreshKey:
     fetch();
   }, [user?.uid, refreshKey]);
 
-  if (loading) return <View style={styles.loadingContainer}><ActivityIndicator size="small" /></View>;
+  if (loading) return <ShelfSkeleton variant="shelf" />;
 
   const readSet = new Set(readingListEntries.map(e => e.bookId));
   const filtered = books.filter(b => !readSet.has(b.id));
@@ -608,12 +765,14 @@ function RecentlyViewedSection({ refreshKey, readingListEntries }: { refreshKey:
 
   return (
     <View style={styles.sectionContainer}>
-      <View style={styles.sectionHeader}>
-        <ThemedText style={[styles.sectionLabel, { color: theme.secondary }]}>{t('homeRecentlyViewed')}</ThemedText>
-      </View>
+      <SectionHeader
+        title={t('homeRecentlyViewed')}
+        style={styles.sectionHeader}
+      />
       <HorizontalBookShelf
         books={filtered}
         keyPrefix="home-recently-viewed"
+        cardWidth={SHELF_COVER_WIDTH}
         onPressBook={(item) => {
           if (user?.uid) logUserActivity(user.uid, item.id, 'view_details', 'home_recently_viewed');
           router.push({ pathname: '/book-details', params: { book: JSON.stringify(item) } });
@@ -637,48 +796,36 @@ const styles = StyleSheet.create({
   },
   scrollContent: { paddingBottom: TAB_BAR_CONTENT_CLEARANCE },
   header: {
-    paddingHorizontal: 20,
-    paddingBottom: 28,
+    paddingHorizontal: Spacing.screen,
+    paddingBottom: Spacing.lg,
   },
-  headerGreeting: {
-    fontSize: 14,
-    fontWeight: '500',
-    fontFamily: roundedFont('500'),
-    marginBottom: 8,
-  },
-  headerName: {
-    fontSize: 34,
-    lineHeight: 40,
-    fontWeight: '800',
-    fontFamily: roundedFont('800'),
-    letterSpacing: -0.4,
-    marginBottom: 6,
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    fontWeight: '400',
-    fontFamily: roundedFont('400'),
-  },
-  sectionHeader: {
+  greetingRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.smd },
+  greetingIcon: { width: 46, height: 46 },
+  greetingText: { flex: 1 },
+  featuredRow: { paddingHorizontal: Spacing.screen, gap: Spacing.smd, paddingBottom: Spacing.xs },
+  featuredCard: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    marginBottom: 16,
+    gap: Spacing.md,
+    padding: Spacing.smd,
+    borderRadius: BorderRadius.md,
   },
-  sectionLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-    letterSpacing: -0.1,
-    flex: 1,
+  featuredCover: { width: 100, height: 150, borderRadius: BorderRadius.sm },
+  featuredText: { flex: 1, gap: Spacing.xs, paddingVertical: Spacing.xs },
+  featuredMeta: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  featuredAuthor: { flexShrink: 1 },
+  featuredRating: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xxs },
+  featuredDescription: { fontWeight: '400', lineHeight: 19, marginTop: Spacing.xxs },
+  featuredType: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  featuredTypeIcon: { width: 18, height: 18 },
+  sectionHeader: {
+    paddingHorizontal: Spacing.screen,
+    marginBottom: Spacing.md,
   },
-  sectionContainer: { marginBottom: 32 },
-  loadingContainer: {
-    padding: 20,
-    alignItems: 'center',
-  },
+  sectionContainer: { marginBottom: Spacing.xl },
+  skeletonHeader: { height: 28, justifyContent: 'center' },
+  skeletonRow: { flexDirection: 'row', gap: 16, paddingHorizontal: Spacing.screen, overflow: 'hidden' },
   bottomLoader: {
-    paddingVertical: 24,
+    paddingVertical: Spacing.lg,
     alignItems: 'center',
   },
 });

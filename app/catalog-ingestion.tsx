@@ -336,7 +336,7 @@ export default function CatalogIngestionScreen() {
         </ThemedText>
 
         {cursorDisplay && (
-          <View style={[styles.cursorCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <View style={[styles.cursorCard, { backgroundColor: theme.surface }]}>
             <View style={styles.cursorRow}>
               <View style={[styles.cursorChip, { backgroundColor: AccentPalette[0] + '18' }]}>
                 <ThemedText style={[styles.cursorChipText, { color: AccentPalette[0], fontFamily: roundedFont('700') }]}>
@@ -710,7 +710,6 @@ const styles = StyleSheet.create({
   },
   cursorCard: {
     borderRadius: 20,
-    borderWidth: 1.5,
     paddingHorizontal: 18,
     paddingVertical: 16,
     gap: 12,

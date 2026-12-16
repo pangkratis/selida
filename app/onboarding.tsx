@@ -1,10 +1,16 @@
 import { useSession } from '@/app/ctx';
 import HorizontalBookShelf from '@/components/horizontal-book-shelf';
 import { ThemedText } from '@/components/themed-text';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Chip } from '@/components/ui/chip';
+import { EmptyState } from '@/components/ui/empty-state';
+import { IconButton } from '@/components/ui/icon-button';
+import { SectionHeader } from '@/components/ui/section-header';
 import { caps } from '@/constants/text';
-import { AccentPalette, BorderRadius, Colors, Spacing, mixHex, roundedFont } from '@/constants/theme';
+import { AccentPalette, BorderRadius, Spacing, mixHex, onAccent, roundedFont, Overline } from '@/constants/theme';
 import { Book } from '@/constants/types';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useTheme } from '@/hooks/use-theme';
 import { logEvent } from '@/services/analytics';
 import { logError } from '@/services/errorLog';
 import { getTrendingBooksByViews, invalidateRecommendationsCache } from '@/services/recommendations';
@@ -19,10 +25,10 @@ import {
     BackHandler,
     KeyboardAvoidingView,
     Platform,
+    Pressable,
     ScrollView,
     StyleSheet,
     TextInput,
-    TouchableOpacity,
     View,
     useWindowDimensions,
 } from 'react-native';
@@ -49,14 +55,15 @@ const MIN_TOPICS = 3;
 // 0 = welcome, 1 = topics, 2 = books (optional), 3 = recap.
 type Step = 0 | 1 | 2 | 3;
 const LAST_STEP = 3;
+// One accent for the whole flow, the same as sign-in and sign-up before it.
+const ACCENT = AccentPalette[1];
 
 
 export default function OnboardingScreen() {
     const { t, i18n } = useTranslation();
     const { user } = useSession();
     const router = useRouter();
-    const colorScheme = useColorScheme() ?? 'light';
-    const theme = Colors[colorScheme];
+    const { scheme: colorScheme, colors: theme, elevation } = useTheme();
     const { width } = useWindowDimensions();
 
     const [step, setStep] = useState<Step>(0);
@@ -74,9 +81,9 @@ export default function OnboardingScreen() {
     const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const scrollRef = useRef<ScrollView>(null);
 
-    const gridGap = 12;
+    const gridGap = Spacing.smd;
     const columns = 3;
-    const cardWidth = (width - Spacing.lg * 2 - gridGap * (columns - 1)) / columns;
+    const cardWidth = (width - Spacing.screen * 2 - gridGap * (columns - 1)) / columns;
     const isActiveSearch = searchText.trim().length > 0;
 
     // Genres first, then subcategories, shown as one list of topics. The
@@ -255,21 +262,19 @@ export default function OnboardingScreen() {
         return (
             <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
                 <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="large" color={AccentPalette[0]} />
+                    <ActivityIndicator size="large" color={ACCENT} />
                 </View>
             </SafeAreaView>
         );
     }
 
-    // Each step has its own colour: progress segment, eyebrow and button.
-    const stepColors = [AccentPalette[1], AccentPalette[0], AccentPalette[4], AccentPalette[3]];
-    const stepAccent = stepColors[step];
-    const softTint = (accent: string, ratio = colorScheme === 'dark' ? 0.2 : 0.12) => mixHex(theme.surface, accent, ratio);
+    const isDark = colorScheme === 'dark';
+    const softTint = (ratio = isDark ? 0.22 : 0.14) => mixHex(theme.surface, ACCENT, ratio);
     const topicsMissing = Math.max(MIN_TOPICS - selectedKeys.length, 0);
-    // Unfilled progress segments / disabled button: visible on both themes.
-    const track = mixHex(theme.surface, theme.secondary, colorScheme === 'dark' ? 0.3 : 0.2);
-    // Accent colours (esp. yellow) are too light for small text; pull them toward the text colour.
-    const inkOf = (accent: string) => mixHex(accent, theme.text, colorScheme === 'dark' ? 0.1 : 0.4);
+    // Unfilled progress segments: visible on both themes.
+    const track = mixHex(theme.surface, theme.textMuted, isDark ? 0.3 : 0.2);
+    // Small accent text (eyebrow, edit links) is pulled toward the text colour for contrast.
+    const ink = mixHex(ACCENT, theme.text, isDark ? 0.1 : 0.4);
 
     /* ── Bottom button, per step ───────────────────────────────────── */
     const primary = (() => {
@@ -298,18 +303,16 @@ export default function OnboardingScreen() {
         <View style={styles.topBar}>
             <View style={styles.topBarRow}>
                 {step > 0 ? (
-                    <TouchableOpacity
-                        onPress={() => setStep(s => (s - 1) as Step)}
-                        style={styles.backButton}
-                        accessibilityRole="button"
+                    <IconButton
+                        icon="chevron-back"
+                        variant="plain"
                         accessibilityLabel={t('obBack')}
-                        hitSlop={8}
-                    >
-                        <Ionicons name="chevron-back" size={20} color={theme.secondary} />
-                        <ThemedText style={[styles.backText, { color: theme.secondary }]}>{t('obBack')}</ThemedText>
-                    </TouchableOpacity>
+                        onPress={() => setStep(s => (s - 1) as Step)}
+                        color={theme.text}
+                        style={styles.backButton}
+                    />
                 ) : <View />}
-                <ThemedText numberOfLines={1} style={[styles.stepLabel, { color: theme.secondary }]}>
+                <ThemedText type="caption" muted numberOfLines={1} style={styles.stepLabel}>
                     {caps(step === 0 ? t('obWelcomeLabel') : t('obStepOf', { step, total: LAST_STEP }))}
                 </ThemedText>
             </View>
@@ -318,10 +321,7 @@ export default function OnboardingScreen() {
                 {[0, 1, 2, 3].map(i => (
                     <View
                         key={i}
-                        style={[
-                            styles.progressSegment,
-                            { backgroundColor: i <= step ? stepColors[i] : track },
-                        ]}
+                        style={[styles.progressSegment, { backgroundColor: i <= step ? ACCENT : track }]}
                     />
                 ))}
             </View>
@@ -330,17 +330,23 @@ export default function OnboardingScreen() {
 
     const heading = (eyebrow: string, title: string, body: string) => (
         <View style={styles.headingBlock}>
-            <ThemedText style={[styles.eyebrow, { color: inkOf(stepAccent) }]}>{caps(eyebrow)}</ThemedText>
-            <ThemedText style={[styles.title, { color: theme.text }]}>{title}</ThemedText>
-            <ThemedText style={[styles.body, { color: theme.secondary }]}>{body}</ThemedText>
+            <ThemedText type="caption" style={[styles.eyebrow, { color: ink }]}>{caps(eyebrow)}</ThemedText>
+            <ThemedText type="title1">{title}</ThemedText>
+            <ThemedText type="body" muted>{body}</ThemedText>
+        </View>
+    );
+
+    const iconBadge = (icon: React.ComponentProps<typeof Ionicons>['name']) => (
+        <View style={[styles.iconBadge, { backgroundColor: softTint() }]}>
+            <Ionicons name={icon} size={20} color={ACCENT} />
         </View>
     );
 
     /* ── Step 0: welcome ───────────────────────────────────────────── */
     const introSteps = [
-        { icon: 'pricetags' as const, color: AccentPalette[0], title: t('obIntroStep1Title'), text: t('obIntroStep1Text') },
-        { icon: 'library' as const, color: AccentPalette[4], title: t('obIntroStep2Title'), text: t('obIntroStep2Text') },
-        { icon: 'sparkles' as const, color: AccentPalette[3], title: t('obIntroStep3Title'), text: t('obIntroStep3Text') },
+        { icon: 'pricetags' as const, title: t('obIntroStep1Title'), text: t('obIntroStep1Text') },
+        { icon: 'library' as const, title: t('obIntroStep2Title'), text: t('obIntroStep2Text') },
+        { icon: 'sparkles' as const, title: t('obIntroStep3Title'), text: t('obIntroStep3Text') },
     ];
     const renderIntro = () => (
         <>
@@ -349,27 +355,26 @@ export default function OnboardingScreen() {
                     source={require('../assets/images/selida-mark.png')}
                     style={{ width: 120, height: 120 * (600 / 1040) }}
                     contentFit="contain"
+                    accessibilityIgnoresInvertColors
                 />
             </View>
             {heading(t('obIntroEyebrow'), t('obIntroTitle'), t('obIntroBody'))}
 
-            <ThemedText style={[styles.sectionTitle, { color: theme.text }]}>{t('obIntroHowTitle')}</ThemedText>
-            <View style={styles.introList}>
+            <SectionHeader title={t('obIntroHowTitle')} style={styles.sectionHeader} />
+            <View style={styles.list}>
                 {introSteps.map(item => (
-                    <View key={item.title} style={[styles.introItem, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                        <View style={[styles.introIcon, { backgroundColor: softTint(item.color, 0.2) }]}>
-                            <Ionicons name={item.icon} size={20} color={item.color} />
+                    <Card key={item.title} style={styles.introItem}>
+                        {iconBadge(item.icon)}
+                        <View style={styles.flex}>
+                            <ThemedText type="callout">{item.title}</ThemedText>
+                            <ThemedText type="subhead" muted style={styles.introItemText}>{item.text}</ThemedText>
                         </View>
-                        <View style={{ flex: 1 }}>
-                            <ThemedText style={[styles.introItemTitle, { color: theme.text }]}>{item.title}</ThemedText>
-                            <ThemedText style={[styles.introItemText, { color: theme.secondary }]}>{item.text}</ThemedText>
-                        </View>
-                    </View>
+                    </Card>
                 ))}
             </View>
             <View style={styles.noteRow}>
-                <Ionicons name="time-outline" size={16} color={theme.secondary} />
-                <ThemedText style={[styles.note, { color: theme.secondary }]}>{t('obIntroTime')}</ThemedText>
+                <Ionicons name="time-outline" size={16} color={theme.textMuted} />
+                <ThemedText type="footnote" muted style={styles.flex}>{t('obIntroTime')}</ThemedText>
             </View>
         </>
     );
@@ -378,60 +383,43 @@ export default function OnboardingScreen() {
     const renderTopics = () => (
         <>
             {heading(t('obTopicsEyebrow'), t('obTopicsTitle'), t('obTopicsBody'))}
-            <View style={[styles.counter, { backgroundColor: softTint(topicsMissing === 0 ? theme.tabFinished : AccentPalette[0]) }]}>
+            <View style={[styles.counter, { backgroundColor: softTint(isDark ? 0.2 : 0.12) }]}>
                 <Ionicons
                     name={topicsMissing === 0 ? 'checkmark-circle' : 'ellipse-outline'}
                     size={18}
-                    color={topicsMissing === 0 ? theme.tabFinished : AccentPalette[0]}
+                    color={topicsMissing === 0 ? theme.tabFinished : ACCENT}
                 />
-                <ThemedText style={[styles.counterText, { color: theme.text }]}>
+                <ThemedText type="subhead" style={styles.flex}>
                     {topicsMissing === 0
                         ? t('obTopicsDone', { count: selectedKeys.length })
                         : t('obTopicsProgress', { count: selectedKeys.length, total: MIN_TOPICS })}
                 </ThemedText>
                 {selectedKeys.length > 0 && (
-                    <TouchableOpacity onPress={() => setSelectedKeys([])} hitSlop={8}>
-                        <ThemedText style={[styles.clearText, { color: theme.secondary }]}>{t('obTopicsClear')}</ThemedText>
-                    </TouchableOpacity>
+                    <Button
+                        label={t('obTopicsClear')}
+                        variant="ghost"
+                        size="md"
+                        color={ink}
+                        onPress={() => setSelectedKeys([])}
+                        style={styles.clearButton}
+                    />
                 )}
             </View>
             {topics.length === 0 ? (
-                <ActivityIndicator style={{ marginTop: Spacing.xl }} color={AccentPalette[0]} />
+                <ActivityIndicator style={{ marginTop: Spacing.xl }} color={ACCENT} />
             ) : (
                 <View style={styles.chipsWrap}>
-                    {topics.map((topic, idx) => {
+                    {topics.map(topic => {
                         const selected = selectedKeys.includes(topic.key);
-                        const accent = AccentPalette[idx % AccentPalette.length];
                         return (
-                            <TouchableOpacity
+                            <Chip
                                 key={topic.key}
-                                style={[
-                                    styles.chip,
-                                    {
-                                        backgroundColor: selected ? accent : softTint(accent, colorScheme === 'dark' ? 0.18 : 0.1),
-                                        borderColor: selected ? accent : mixHex(theme.surface, accent, 0.35),
-                                    },
-                                ]}
+                                label={topic.label}
+                                color={ACCENT}
+                                selected={selected}
+                                icon={selected ? 'checkmark' : undefined}
                                 onPress={() => toggleTopic(topic.key)}
-                                activeOpacity={0.75}
-                                accessibilityRole="checkbox"
-                                accessibilityState={{ checked: selected }}
-                            >
-                                {selected && <Ionicons name="checkmark" size={14} color="#fff" style={{ marginRight: 4 }} />}
-                                <ThemedText
-                                    numberOfLines={1}
-                                    style={[
-                                        styles.chipText,
-                                        {
-                                            color: selected ? '#fff' : theme.text,
-                                            fontFamily: roundedFont(selected ? '700' : '600'),
-                                            fontWeight: selected ? '700' : '600',
-                                        },
-                                    ]}
-                                >
-                                    {topic.label}
-                                </ThemedText>
-                            </TouchableOpacity>
+                            />
                         );
                     })}
                 </View>
@@ -447,46 +435,53 @@ export default function OnboardingScreen() {
             <View style={styles.howTo}>
                 {[t('obBooksHow1'), t('obBooksHow2', { button: t('bookSaveToWishlist') })].map((line, i) => (
                     <View key={i} style={styles.howToRow}>
-                        <View style={[styles.howToNum, { backgroundColor: AccentPalette[4] }]}>
-                            <ThemedText style={styles.howToNumText}>{i + 1}</ThemedText>
+                        <View style={[styles.howToNum, { backgroundColor: ACCENT }]}>
+                            <ThemedText type="caption" style={{ color: onAccent(ACCENT) }}>{i + 1}</ThemedText>
                         </View>
-                        <ThemedText style={[styles.howToText, { color: theme.text }]}>{line}</ThemedText>
+                        <ThemedText type="subhead" style={styles.flex}>{line}</ThemedText>
                     </View>
                 ))}
             </View>
 
-            <View style={[styles.searchBar, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <View style={[styles.searchBar, { backgroundColor: theme.surface, borderColor: theme.border }, elevation.card]}>
                 <Ionicons name="search" size={18} color={theme.icon} />
                 <TextInput
                     style={[styles.searchInput, { color: theme.text, fontFamily: roundedFont('400') }]}
                     placeholder={t('onboardingSearchPlaceholder')}
-                    placeholderTextColor={theme.secondary}
+                    placeholderTextColor={theme.textMuted}
                     value={searchText}
                     onChangeText={setSearchText}
                     returnKeyType="search"
+                    accessibilityLabel={t('onboardingSearchPlaceholder')}
+                    maxFontSizeMultiplier={1.5}
                 />
                 {searchText.length > 0 && (
-                    <TouchableOpacity onPress={() => { setSearchText(''); setSearchResults([]); }}>
-                        <Ionicons name="close-circle" size={18} color={theme.icon} />
-                    </TouchableOpacity>
+                    <IconButton
+                        icon="close-circle"
+                        variant="plain"
+                        size={28}
+                        accessibilityLabel={t('a11yClose')}
+                        onPress={() => { setSearchText(''); setSearchResults([]); }}
+                    />
                 )}
             </View>
 
             {addedBooks.length > 0 && (
                 <View style={styles.section}>
-                    <ThemedText style={[styles.sectionTitle, { color: theme.text, marginTop: 0 }]}>
-                        {t('onboardingYourBooks', { count: addedBooks.length })}
-                    </ThemedText>
+                    <SectionHeader title={t('onboardingYourBooks', { count: addedBooks.length })} />
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.addedBooksRow}>
                         {addedBooks.map(item => (
                             <View key={item.bookId} style={styles.addedBookCard}>
-                                <Image
-                                    source={{ uri: item.coverUrl || undefined }}
-                                    style={[styles.addedBookCover, { backgroundColor: theme.border }]}
-                                    contentFit="cover"
-                                    transition={200}
-                                />
-                                <ThemedText style={styles.addedBookTitle} numberOfLines={1}>
+                                <View style={[styles.coverFrame, elevation.card]}>
+                                    <Image
+                                        source={{ uri: item.coverUrl || undefined }}
+                                        style={[styles.addedBookCover, { backgroundColor: theme.border }]}
+                                        contentFit="cover"
+                                        transition={200}
+                                        accessibilityLabel={item.title || t('untitled')}
+                                    />
+                                </View>
+                                <ThemedText type="caption" font="serif" numberOfLines={1}>
                                     {item.title || t('untitled')}
                                 </ThemedText>
                             </View>
@@ -497,58 +492,49 @@ export default function OnboardingScreen() {
 
             {isActiveSearch && isSearching && (
                 <View style={styles.searchingContainer}>
-                    <ActivityIndicator size="small" color={AccentPalette[0]} />
+                    <ActivityIndicator size="small" color={ACCENT} />
                 </View>
             )}
 
             {isActiveSearch && !isSearching && searchResults.length > 0 && (
                 <View style={styles.section}>
-                    <ThemedText style={[styles.sectionTitle, { color: theme.text, marginTop: 0 }]}>
-                        {t('onboardingResults')}
-                    </ThemedText>
+                    <SectionHeader title={t('onboardingResults')} />
                     <View style={styles.resultsGrid}>
                         {searchResults.map((book, index) => (
-                            <TouchableOpacity
+                            <Pressable
                                 key={`${book.id}-${index}`}
-                                style={{ width: cardWidth, marginBottom: 14 }}
+                                style={({ pressed }) => [{ width: cardWidth, marginBottom: Spacing.md, opacity: pressed ? 0.85 : 1 }]}
                                 onPress={() => handleBookPress(book)}
-                                activeOpacity={0.85}
+                                accessibilityRole="button"
+                                accessibilityLabel={[book.title, book.authors?.[0]].filter(Boolean).join(', ')}
                             >
-                                <Image
-                                    source={{ uri: book.coverUrl || undefined }}
-                                    style={[styles.resultCover, { backgroundColor: theme.border }]}
-                                    contentFit="cover"
-                                    transition={300}
-                                />
-                                <ThemedText style={styles.resultTitle} numberOfLines={2}>
+                                <View style={[styles.coverFrame, elevation.card]}>
+                                    <Image
+                                        source={{ uri: book.coverUrl || undefined }}
+                                        style={[styles.resultCover, { backgroundColor: theme.border }]}
+                                        contentFit="cover"
+                                        transition={300}
+                                    />
+                                </View>
+                                <ThemedText type="footnote" font="serif" numberOfLines={2}>
                                     {book.title || t('unknownTitle')}
                                 </ThemedText>
-                                <ThemedText style={[styles.resultAuthor, { color: theme.secondary }]} numberOfLines={1}>
+                                <ThemedText type="caption" muted numberOfLines={1} style={styles.resultAuthor}>
                                     {book.authors?.[0] || t('unknownAuthor')}
                                 </ThemedText>
-                            </TouchableOpacity>
+                            </Pressable>
                         ))}
                     </View>
                 </View>
             )}
 
             {isActiveSearch && !isSearching && searchResults.length === 0 && (
-                <View style={styles.emptyContainer}>
-                    <Ionicons name="search-outline" size={40} color={theme.border} />
-                    <ThemedText style={[styles.emptyText, { color: theme.secondary }]}>
-                        {t('onboardingNoResults')}
-                    </ThemedText>
-                </View>
+                <EmptyState icon="search-outline" title={t('onboardingNoResults')} />
             )}
 
             {!isActiveSearch && trendingBooks.length > 0 && (
                 <View style={styles.section}>
-                    <ThemedText style={[styles.sectionTitle, { color: theme.text, marginTop: 0 }]}>
-                        {t('onboardingPopularRightNow')}
-                    </ThemedText>
-                    <ThemedText style={[styles.note, { color: theme.secondary, marginBottom: Spacing.sm }]}>
-                        {t('obBooksPopularHint')}
-                    </ThemedText>
+                    <SectionHeader title={t('onboardingPopularRightNow')} subtitle={t('obBooksPopularHint')} />
                     <HorizontalBookShelf
                         books={trendingBooks}
                         keyPrefix="ob-trend"
@@ -565,56 +551,51 @@ export default function OnboardingScreen() {
         <>
             {heading(t('obRecapEyebrow'), t('obRecapTitle'), t('obRecapBody'))}
 
-            <View style={[styles.recapCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Card style={styles.recapCard}>
                 <View style={styles.recapRow}>
-                    <View style={[styles.introIcon, { backgroundColor: softTint(AccentPalette[0], 0.2) }]}>
-                        <Ionicons name="pricetags" size={20} color={AccentPalette[0]} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                        <ThemedText style={[styles.recapLabel, { color: theme.secondary }]}>{caps(t('obRecapTopics'))}</ThemedText>
+                    {iconBadge('pricetags')}
+                    <View style={styles.flex}>
+                        <ThemedText type="caption" muted style={Overline}>{caps(t('obRecapTopics'))}</ThemedText>
                         <View style={styles.recapChips}>
-                            {selectedTopics.map((topic, i) => (
-                                <View key={topic.key} style={[styles.recapChip, { backgroundColor: softTint(AccentPalette[i % AccentPalette.length], 0.22) }]}>
-                                    <ThemedText style={[styles.recapChipText, { color: theme.text }]}>{topic.label}</ThemedText>
-                                </View>
+                            {selectedTopics.map(topic => (
+                                <Chip key={topic.key} label={topic.label} color={ACCENT} />
                             ))}
                         </View>
                     </View>
-                    <TouchableOpacity onPress={() => setStep(1)} hitSlop={8}>
-                        <ThemedText style={[styles.editText, { color: inkOf(AccentPalette[0]) }]}>{t('obRecapEdit')}</ThemedText>
-                    </TouchableOpacity>
+                    <Button label={t('obRecapEdit')} variant="ghost" size="md" color={ink} onPress={() => setStep(1)} style={styles.editButton} />
                 </View>
 
                 <View style={[styles.divider, { backgroundColor: theme.border }]} />
 
                 <View style={styles.recapRow}>
-                    <View style={[styles.introIcon, { backgroundColor: softTint(AccentPalette[4], 0.2) }]}>
-                        <Ionicons name="library" size={20} color={AccentPalette[4]} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                        <ThemedText style={[styles.recapLabel, { color: theme.secondary }]}>{caps(t('obRecapBooks'))}</ThemedText>
-                        <ThemedText style={[styles.recapValue, { color: theme.text }]}>
+                    {iconBadge('library')}
+                    <View style={styles.flex}>
+                        <ThemedText type="caption" muted style={Overline}>{caps(t('obRecapBooks'))}</ThemedText>
+                        <ThemedText type="callout" style={styles.recapValue}>
                             {addedBooks.length > 0 ? t('obRecapBooksCount', { count: addedBooks.length }) : t('obRecapBooksNone')}
                         </ThemedText>
                     </View>
-                    <TouchableOpacity onPress={() => setStep(2)} hitSlop={8}>
-                        <ThemedText style={[styles.editText, { color: inkOf(AccentPalette[4]) }]}>
-                            {addedBooks.length > 0 ? t('obRecapEdit') : t('obRecapAdd')}
-                        </ThemedText>
-                    </TouchableOpacity>
+                    <Button
+                        label={addedBooks.length > 0 ? t('obRecapEdit') : t('obRecapAdd')}
+                        variant="ghost"
+                        size="md"
+                        color={ink}
+                        onPress={() => setStep(2)}
+                        style={styles.editButton}
+                    />
                 </View>
-            </View>
+            </Card>
 
-            <ThemedText style={[styles.sectionTitle, { color: theme.text }]}>{t('obRecapNextTitle')}</ThemedText>
-            <View style={styles.introList}>
+            <SectionHeader title={t('obRecapNextTitle')} style={styles.sectionHeader} />
+            <View style={styles.list}>
                 {[
-                    { icon: 'home' as const, color: AccentPalette[1], text: t('obRecapNext1') },
-                    { icon: 'compass' as const, color: AccentPalette[4], text: t('obRecapNext2') },
-                    { icon: 'timer-outline' as const, color: AccentPalette[3], text: t('obRecapNext3') },
+                    { icon: 'home' as const, text: t('obRecapNext1') },
+                    { icon: 'compass' as const, text: t('obRecapNext2') },
+                    { icon: 'timer-outline' as const, text: t('obRecapNext3') },
                 ].map(item => (
                     <View key={item.text} style={styles.nextRow}>
-                        <Ionicons name={item.icon} size={18} color={item.color} style={{ marginTop: 2 }} />
-                        <ThemedText style={[styles.nextText, { color: theme.secondary }]}>{item.text}</ThemedText>
+                        <Ionicons name={item.icon} size={18} color={ACCENT} style={styles.nextIcon} />
+                        <ThemedText type="subhead" muted style={styles.flex}>{item.text}</ThemedText>
                     </View>
                 ))}
             </View>
@@ -623,7 +604,7 @@ export default function OnboardingScreen() {
 
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
                 {topBar}
                 <ScrollView
                     ref={scrollRef}
@@ -640,24 +621,14 @@ export default function OnboardingScreen() {
                 </ScrollView>
 
                 <View style={[styles.bottomBar, { backgroundColor: theme.background, borderTopColor: theme.border }]}>
-                    <TouchableOpacity
-                        style={[
-                            styles.primaryButton,
-                            { backgroundColor: primary.enabled ? stepAccent : track },
-                        ]}
+                    <Button
+                        label={primary.label}
                         onPress={primary.onPress}
-                        activeOpacity={0.85}
+                        color={ACCENT}
                         disabled={!primary.enabled}
-                        accessibilityRole="button"
-                        accessibilityState={{ disabled: !primary.enabled }}
-                    >
-                        <ThemedText style={[styles.primaryButtonText, { color: primary.enabled ? '#fff' : theme.secondary }]}>
-                            {primary.label}
-                        </ThemedText>
-                        {primary.enabled && step < LAST_STEP && (
-                            <Ionicons name="arrow-forward" size={18} color="#fff" style={{ marginLeft: 8 }} />
-                        )}
-                    </TouchableOpacity>
+                        loading={step === LAST_STEP && isCompleting}
+                        fullWidth
+                    />
                 </View>
             </KeyboardAvoidingView>
         </SafeAreaView>
@@ -666,128 +637,86 @@ export default function OnboardingScreen() {
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
+    flex: { flex: 1 },
     loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    scrollContent: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.md, paddingBottom: Spacing.xl },
+    scrollContent: { paddingHorizontal: Spacing.screen, paddingTop: Spacing.md, paddingBottom: Spacing.xl },
 
     // Top bar
-    topBar: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, gap: 10 },
-    topBarRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 28 },
-    backButton: { flexDirection: 'row', alignItems: 'center', marginLeft: -4 },
-    backText: { fontSize: 15, fontWeight: '600' },
-    stepLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8, flexShrink: 0 },
-    progressRow: { flexDirection: 'row', gap: 6 },
-    progressSegment: { flex: 1, height: 5, borderRadius: 3 },
+    topBar: { paddingHorizontal: Spacing.screen, paddingTop: Spacing.sm, gap: Spacing.smd },
+    topBarRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 },
+    backButton: { marginLeft: -Spacing.sm },
+    stepLabel: { ...Overline, flexShrink: 0 },
+    progressRow: { flexDirection: 'row', gap: Spacing.xs + 2 },
+    progressSegment: { flex: 1, height: 5, borderRadius: BorderRadius.full },
 
     // Heading
-    headingBlock: { marginTop: Spacing.md, gap: 6 },
-    eyebrow: { fontSize: 12, fontWeight: '800', letterSpacing: 1 },
-    title: { fontSize: 28, lineHeight: 34, fontWeight: '800' },
-    body: { fontSize: 15.5, lineHeight: 23 },
-    sectionTitle: { fontSize: 17, fontWeight: '700', marginTop: Spacing.lg, marginBottom: Spacing.sm },
+    headingBlock: { marginTop: Spacing.md, gap: Spacing.sm },
+    eyebrow: Overline,
+    sectionHeader: { marginTop: Spacing.lg },
     section: { marginTop: Spacing.lg },
+    list: { gap: Spacing.smd },
 
     // Intro
     introHero: { alignItems: 'center', paddingTop: Spacing.md, paddingBottom: Spacing.sm },
-    introList: { gap: 10 },
-    introItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        paddingVertical: 12,
-        paddingHorizontal: 14,
-        borderRadius: 16,
-        borderWidth: StyleSheet.hairlineWidth,
-    },
-    introIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-    introItemTitle: { fontSize: 15.5, fontWeight: '700' },
-    introItemText: { fontSize: 14, lineHeight: 19, marginTop: 1 },
-    noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: Spacing.md },
-    note: { flex: 1, fontSize: 13.5, lineHeight: 19 },
+    introItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.smd },
+    iconBadge: { width: 40, height: 40, borderRadius: BorderRadius.full, alignItems: 'center', justifyContent: 'center' },
+    introItemText: { marginTop: Spacing.xxs },
+    noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, marginTop: Spacing.md },
 
     // Topics
     counter: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 8,
+        gap: Spacing.sm,
         marginTop: Spacing.md,
-        paddingVertical: 10,
-        paddingHorizontal: 14,
-        borderRadius: 14,
+        minHeight: 48,
+        paddingLeft: Spacing.md,
+        paddingRight: Spacing.xs,
+        borderRadius: BorderRadius.full,
     },
-    counterText: { flex: 1, fontSize: 14.5, fontWeight: '600' },
-    clearText: { fontSize: 13.5, fontWeight: '600', textDecorationLine: 'underline' },
-    chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: Spacing.md },
-    chip: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        borderRadius: 20,
-        borderWidth: 1.5,
-        paddingVertical: 8,
-        paddingHorizontal: 14,
-        maxWidth: '100%',
-    },
-    chipText: { fontSize: 14 },
+    clearButton: { paddingHorizontal: Spacing.smd },
+    chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginTop: Spacing.md },
 
     // Books
-    howTo: { marginTop: Spacing.md, gap: 10 },
-    howToRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-    howToNum: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
-    howToNumText: { color: '#fff', fontSize: 12, fontWeight: '800', lineHeight: 15 },
-    howToText: { flex: 1, fontSize: 14, lineHeight: 20 },
+    howTo: { marginTop: Spacing.md, gap: Spacing.smd },
+    howToRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.smd },
+    howToNum: { width: 22, height: 22, borderRadius: BorderRadius.full, alignItems: 'center', justifyContent: 'center' },
     searchBar: {
         marginTop: Spacing.md,
-        borderWidth: 1,
-        borderRadius: 14,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderRadius: BorderRadius.full,
         minHeight: 50,
-        paddingHorizontal: 12,
+        paddingLeft: Spacing.md,
+        paddingRight: Spacing.sm,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 8,
+        gap: Spacing.sm,
     },
-    searchInput: { flex: 1, fontSize: 15, height: '100%' },
-    addedBooksRow: { gap: 12 },
-    addedBookCard: { width: 90 },
-    addedBookCover: { width: 90, height: 128, borderRadius: 10, marginBottom: 6 },
-    addedBookTitle: { fontSize: 11, fontWeight: '600', lineHeight: 14 },
+    searchInput: { flex: 1, fontSize: 16, height: '100%' },
+    addedBooksRow: { gap: Spacing.smd, paddingVertical: Spacing.xs },
+    addedBookCard: { width: 90, gap: Spacing.xs + 2 },
+    coverFrame: { borderRadius: BorderRadius.sm, marginBottom: Spacing.sm },
+    addedBookCover: { width: 90, height: 128, borderRadius: BorderRadius.sm },
     resultsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-    resultCover: { width: '100%', aspectRatio: 0.7, borderRadius: 10, marginBottom: 10 },
-    resultTitle: { fontSize: 13, fontWeight: '700', lineHeight: 17 },
-    resultAuthor: { marginTop: 3, fontSize: 11, fontWeight: '500' },
+    resultCover: { width: '100%', aspectRatio: 0.7, borderRadius: BorderRadius.sm },
+    resultAuthor: { marginTop: Spacing.xxs },
     searchingContainer: { paddingVertical: Spacing.xl, alignItems: 'center' },
-    emptyContainer: { paddingVertical: Spacing.xl, alignItems: 'center', gap: Spacing.sm },
-    emptyText: { fontSize: 14, textAlign: 'center' },
 
     // Recap
-    recapCard: { marginTop: Spacing.lg, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, padding: 16 },
-    recapRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-    recapLabel: { fontSize: 12.5, fontWeight: '700', letterSpacing: 0.4 },
-    recapValue: { fontSize: 15.5, fontWeight: '600', marginTop: 3, lineHeight: 21 },
-    recapChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
-    recapChip: { borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
-    recapChipText: { fontSize: 13, fontWeight: '600' },
-    editText: { fontSize: 14, fontWeight: '700' },
-    divider: { height: StyleSheet.hairlineWidth, marginVertical: 14 },
-    nextRow: { flexDirection: 'row', gap: 10 },
-    nextText: { flex: 1, fontSize: 14.5, lineHeight: 21 },
+    recapCard: { marginTop: Spacing.lg },
+    recapRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.smd },
+    recapValue: { marginTop: Spacing.xxs },
+    recapChips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs + 2, marginTop: Spacing.xs + 2 },
+    editButton: { paddingHorizontal: Spacing.sm, marginTop: -Spacing.smd + 2 },
+    divider: { height: StyleSheet.hairlineWidth, marginVertical: Spacing.md },
+    nextRow: { flexDirection: 'row', gap: Spacing.smd },
+    nextIcon: { marginTop: Spacing.xxs },
 
     // Bottom bar
     bottomBar: {
-        paddingHorizontal: Spacing.lg,
-        paddingTop: Spacing.sm + 4,
+        paddingHorizontal: Spacing.screen,
+        paddingTop: Spacing.smd,
         paddingBottom: Spacing.md,
         borderTopWidth: StyleSheet.hairlineWidth,
-        gap: 8,
-    },
-    primaryButton: {
-        borderRadius: BorderRadius.pill,
-        paddingVertical: 16,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    primaryButtonText: {
-        fontSize: 16,
-        fontWeight: '700',
-        fontFamily: roundedFont('700'),
     },
 });

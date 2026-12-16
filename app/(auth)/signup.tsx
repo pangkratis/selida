@@ -1,9 +1,13 @@
 // app/(auth)/signup.tsx
+import { FLAG_IMAGES } from '@/constants/flag-images';
 import AuthBackgroundCircles from '@/components/auth-background-circles';
 import CountryPicker from '@/components/country-picker';
 import FloatingField, { FloatingFieldShell } from '@/components/floating-field';
-import { Country, getCountryByCode } from '@/constants/countries';
-import { AccentPalette, BorderRadius, Colors, Spacing, roundedFont, roundedWeight } from '@/constants/theme';
+import { Country, countryName, getCountryByCode } from '@/constants/countries';
+import { ThemedText } from '@/components/themed-text';
+import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/ui/icon-button';
+import { AccentPalette, BorderRadius, Colors, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { logEvent } from '@/services/analytics';
 import { logError } from '@/services/errorLog';
@@ -18,9 +22,9 @@ import { useTranslation } from 'react-i18next';
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
-  Text,
-  TouchableOpacity,
+  StyleSheet,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -39,7 +43,7 @@ function getPasswordStrength(password: string): { score: number; labelKey: strin
 }
 
 export default function SignUpScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -127,22 +131,13 @@ export default function SignUpScreen() {
             keyboardShouldPersistTaps="handled"
           >
             {/* Back button, pinned top-left */}
-            <TouchableOpacity
+            <IconButton
+              icon="arrow-back"
+              size={40}
+              accessibilityLabel={t('a11yBack')}
               onPress={() => router.back()}
-              activeOpacity={0.7}
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                width: 40, height: 40, borderRadius: 13,
-                backgroundColor: theme.surface,
-                borderWidth: 1.5, borderColor: theme.border,
-                alignItems: 'center', justifyContent: 'center',
-                zIndex: 1,
-              }}
-            >
-              <Ionicons name="arrow-back" size={19} color={theme.text} />
-            </TouchableOpacity>
+              style={{ position: 'absolute', top: 0, left: 0, zIndex: 1 }}
+            />
 
             <View>
               {/* Wordmark */}
@@ -151,22 +146,23 @@ export default function SignUpScreen() {
                   source={require('../../assets/images/selida-mark.png')}
                   style={{ width: 76, height: 76 * (600 / 1040) }}
                   contentFit="contain"
+                  accessibilityIgnoresInvertColors
                 />
-                <Text style={{ fontSize: 26, fontWeight: roundedWeight('700'), letterSpacing: -0.3, color: theme.text, marginTop: Spacing.sm, fontFamily: roundedFont('700') }}>
+                <ThemedText type="title1" style={{ fontWeight: '700', marginTop: Spacing.sm }}>
                   Selida
-                </Text>
+                </ThemedText>
               </View>
 
               {/* Headline */}
-              <Text style={{ fontSize: 30, fontWeight: roundedWeight('800'), lineHeight: 34, color: theme.text, letterSpacing: -0.5, fontFamily: roundedFont('800') }}>
+              <ThemedText type="display" accessibilityRole="header">
                 {t('signupTitle')}
-              </Text>
-              <Text style={{ fontSize: 14.5, color: theme.secondary, marginTop: Spacing.sm, fontFamily: roundedFont('500') }}>
+              </ThemedText>
+              <ThemedText type="subhead" muted style={{ marginTop: Spacing.sm }}>
                 {t('signupTagline')}
-              </Text>
+              </ThemedText>
 
               {/* Fields */}
-              <View style={{ marginTop: Spacing.lg, gap: 12 }}>
+              <View style={{ marginTop: Spacing.lg, gap: Spacing.smd }}>
                 <FloatingField
                   label={t('signupDisplayName')}
                   value={displayName}
@@ -195,113 +191,88 @@ export default function SignUpScreen() {
                     accentColor={accent}
                   />
                   {strength && (
-                    <View style={{ marginTop: 8, paddingHorizontal: 2 }}>
-                      <View style={{ flexDirection: 'row', gap: 5 }}>
+                    <View style={{ marginTop: Spacing.sm, paddingHorizontal: Spacing.xxs }}>
+                      <View style={{ flexDirection: 'row', gap: Spacing.xs }}>
                         {[0, 1, 2, 3].map((i) => (
                           <View
                             key={i}
                             style={{
                               flex: 1,
                               height: 4,
-                              borderRadius: 99,
+                              borderRadius: BorderRadius.full,
                               backgroundColor: i < strength.score ? strengthColor : theme.border,
                             }}
                           />
                         ))}
                       </View>
-                      <Text style={{ fontSize: 11, fontWeight: roundedWeight('600'), color: strengthColor, marginTop: 6, fontFamily: roundedFont('600') }}>
+                      <ThemedText type="caption" style={{ color: strengthColor, marginTop: Spacing.xs }}>
                         {t(strength.labelKey)}
-                      </Text>
+                      </ThemedText>
                     </View>
                   )}
                 </View>
 
-                <TouchableOpacity onPress={() => setCountryPickerVisible(true)} activeOpacity={0.7}>
+                <Pressable onPress={() => setCountryPickerVisible(true)} accessibilityRole="button" accessibilityLabel={t('signupCountry')}>
                   <FloatingFieldShell label={t('signupCountry')} focused={false} accentColor={accent} theme={theme}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <Text style={{ fontSize: 20 }}>{getCountryByCode(selectedCountry)?.flag ?? ''}</Text>
-                      <Text style={{ flex: 1, fontSize: 15, color: theme.text, fontFamily: roundedFont('500') }}>
-                        {getCountryByCode(selectedCountry)?.name ?? 'Select country'}
-                      </Text>
-                      <Ionicons name="chevron-down" size={16} color={theme.secondary} />
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.smd }}>
+                      {selectedCountry && FLAG_IMAGES[selectedCountry] ? (
+                        <Image source={FLAG_IMAGES[selectedCountry]} style={{ width: 26, height: 26 }} contentFit="contain" accessible={false} />
+                      ) : (
+                        <ThemedText type="title3">{getCountryByCode(selectedCountry)?.flag ?? ''}</ThemedText>
+                      )}
+                      <ThemedText type="callout" style={{ flex: 1, fontWeight: '500' }}>
+                        {(() => { const c = getCountryByCode(selectedCountry); return c ? countryName(c, i18n.language) : t('countryPickerTitle'); })()}
+                      </ThemedText>
+                      <Ionicons name="chevron-down" size={16} color={theme.textMuted} />
                     </View>
                   </FloatingFieldShell>
-                </TouchableOpacity>
+                </Pressable>
               </View>
 
               {authError ? (
-                <Text style={{ fontSize: 13, color: theme.error, marginTop: Spacing.md, textAlign: 'center', fontFamily: roundedFont('500') }}>
+                <ThemedText type="footnote" accessibilityLiveRegion="polite" style={{ color: theme.destructive, marginTop: Spacing.md, textAlign: 'center' }}>
                   {authError}
-                </Text>
+                </ThemedText>
               ) : null}
 
-              <TouchableOpacity
-                style={{
-                  height: 54,
-                  borderRadius: BorderRadius.pill,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginTop: Spacing.lg,
-                  backgroundColor: accent,
-                  shadowColor: accent,
-                  shadowOffset: { width: 0, height: 8 },
-                  shadowOpacity: 0.32,
-                  shadowRadius: 14,
-                  elevation: 5,
-                  opacity: isLoading ? 0.7 : 1,
-                }}
+              <Button
+                label={isLoading ? t('signupLoading') : t('signupButton')}
+                color={accent}
+                fullWidth
+                loading={isLoading}
                 onPress={handleSignUp}
-                disabled={isLoading}
-                activeOpacity={0.85}
-              >
-                <Text style={{ color: '#fff', fontSize: 16, fontWeight: roundedWeight('700'), fontFamily: roundedFont('700') }}>
-                  {isLoading ? t('signupLoading') : t('signupButton')}
-                </Text>
-              </TouchableOpacity>
+                style={{ marginTop: Spacing.lg }}
+              />
 
               {/* Divider */}
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: Spacing.lg }}>
-                <View style={{ flex: 1, height: 1, backgroundColor: theme.border }} />
-                <Text style={{ fontSize: 13, color: theme.secondary, marginHorizontal: Spacing.sm, fontFamily: roundedFont('500') }}>
+                <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: theme.border }} />
+                <ThemedText type="footnote" muted style={{ marginHorizontal: Spacing.sm }}>
                   {t('authOr')}
-                </Text>
-                <View style={{ flex: 1, height: 1, backgroundColor: theme.border }} />
+                </ThemedText>
+                <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: theme.border }} />
               </View>
 
-              <TouchableOpacity
-                style={{
-                  height: 54,
-                  borderRadius: BorderRadius.pill,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexDirection: 'row',
-                  gap: Spacing.sm,
-                  marginTop: Spacing.lg,
-                  backgroundColor: theme.surface,
-                  borderWidth: 1,
-                  borderColor: theme.border,
-                  opacity: isGoogleLoading ? 0.7 : 1,
-                }}
-                onPress={handleGoogleSignIn}
+              <Button
+                label={isGoogleLoading ? t('authGoogleLoading') : t('authGoogleButton')}
+                icon="logo-google"
+                variant="secondary"
+                fullWidth
                 disabled={isGoogleLoading || isLoading}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="logo-google" size={18} color={theme.text} />
-                <Text style={{ color: theme.text, fontSize: 16, fontWeight: roundedWeight('700'), fontFamily: roundedFont('700') }}>
-                  {isGoogleLoading ? t('authGoogleLoading') : t('authGoogleButton')}
-                </Text>
-              </TouchableOpacity>
+                onPress={handleGoogleSignIn}
+                style={{ marginTop: Spacing.lg }}
+              />
 
               {/* Login Link */}
               <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: Spacing.lg }}>
-                <Text style={{ fontSize: 14, color: theme.secondary, fontFamily: roundedFont('500') }}>
+                <ThemedText type="subhead" muted>
                   {t('signupHaveAccount')}{' '}
-                </Text>
-                <TouchableOpacity onPress={() => router.back()}>
-                  <Text style={{ fontSize: 14, fontWeight: roundedWeight('700'), color: accent, fontFamily: roundedFont('700') }}>
+                </ThemedText>
+                <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="link">
+                  <ThemedText type="subhead" style={{ fontWeight: '700', color: accent }}>
                     {t('signupLogin')}
-                  </Text>
-                </TouchableOpacity>
+                  </ThemedText>
+                </Pressable>
               </View>
 
               {/* Legal line last, under the account switch link. */}

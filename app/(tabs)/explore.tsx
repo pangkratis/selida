@@ -2,11 +2,16 @@ import { useSession } from '@/app/ctx';
 import HorizontalBookShelf from '@/components/horizontal-book-shelf';
 import { ThemedText } from '@/components/themed-text';
 import { TAB_BAR_CONTENT_CLEARANCE } from '@/constants/tab-bar';
-import { AccentPalette, Colors, roundedFont, toTransparent } from '@/constants/theme';
+import { IconButton } from '@/components/ui/icon-button';
+import { SectionHeader } from '@/components/ui/section-header';
+import { AccentPalette, BorderRadius, Colors, Elevation, Spacing, onAccent, roundedFont, roundedWeight, toTransparent } from '@/constants/theme';
 import { Book } from '@/constants/types';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { GENRE_ICONS_3D, Icons3D } from '@/constants/icons3d';
+import { logError } from '@/services/errorLog';
 import { supabase } from '@/services/supabaseConfig';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -15,8 +20,9 @@ import { useTranslation } from 'react-i18next';
 import {
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
+  Pressable,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,12 +30,20 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 const STORAGE_KEY = 'selida_recent_searches';
 const MAX_RECENT = 8;
 const MAX_VISIBLE = 5;
+// Same threshold as the Home genre shelves: a tile that opens a near-empty list is worse than none.
+const MIN_GENRE_BOOKS = 40;
+
+type Genre = { slug: string; name_en: string; name_el: string; sort_order: number };
+// Genre strip: three tiles per column; a column is a bit under half the screen so the next one peeks.
+const GENRE_ROWS = 3;
+
 
 export default function ExploreScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user } = useSession();
   const colorScheme = useColorScheme() ?? 'light';
   const theme = Colors[colorScheme];
+  const elevation = Elevation[colorScheme];
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
@@ -37,16 +51,39 @@ export default function ExploreScreen() {
   const [focused, setFocused] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [recentlyViewed, setRecentlyViewed] = useState<Book[]>([]);
+  const [genres, setGenres] = useState<Genre[]>([]);
+  const { width: screenWidth } = useWindowDimensions();
   const inputRef = useRef<TextInput>(null);
 
   // Explore's own color, the same purple as its tab in the navbar.
   const accent = AccentPalette[4];
+  const active = focused || searchText.length > 0;
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY)
       .then(json => { if (json) setRecentSearches(JSON.parse(json)); })
       .catch(() => null);
   }, []);
+
+  useEffect(() => {
+    supabase.rpc('get_browsable_genres', { p_min_books: MIN_GENRE_BOOKS }).then(({ data, error }) => {
+      if (error) { void logError(error, 'explore/genres'); return; }
+      setGenres(((data ?? []) as Genre[]).sort((a, b) => a.sort_order - b.sort_order));
+    });
+  }, []);
+
+  const isGreek = i18n.language.startsWith('el');
+  const genreTileWidth = Math.round(Math.min(200, screenWidth * 0.42));
+  // Columns of GENRE_ROWS tiles, in curated order down each column.
+  const genreColumns: Genre[][] = [];
+  genres.forEach((genre, index) => {
+    if (index % GENRE_ROWS === 0) genreColumns.push([]);
+    genreColumns[genreColumns.length - 1].push(genre);
+  });
+  const openGenre = (g: Genre) => {
+    const label = isGreek ? g.name_el : g.name_en;
+    router.push({ pathname: '/book-list', params: { title: label, type: 'genre', key: g.slug } });
+  };
 
   const loadRecentlyViewed = useCallback(async () => {
     if (!user?.uid) return;
@@ -100,98 +137,40 @@ export default function ExploreScreen() {
   return (
     <SafeAreaView edges={['bottom']} style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={{ flex: 1 }}>
-        {/* Background watermarks */}
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <ThemedText style={[styles.watermark, {
-            color: AccentPalette[1] + '0C',
-            fontFamily: roundedFont('800'),
-            position: 'absolute',
-            top: insets.top - 30,
-            right: -20,
-            fontSize: 320,
-            lineHeight: 300,
-          }]}>?</ThemedText>
-
-          <ThemedText style={[styles.watermark, {
-            color: AccentPalette[2] + '0D',
-            fontFamily: roundedFont('800'),
-            position: 'absolute',
-            bottom: 60,
-            left: -40,
-            fontSize: 200,
-            lineHeight: 200,
-            transform: [{ rotate: '-15deg' }],
-          }]}>?</ThemedText>
-
-          <ThemedText style={[styles.watermark, {
-            color: AccentPalette[0] + '0E',
-            fontFamily: roundedFont('800'),
-            position: 'absolute',
-            top: insets.top + 60,
-            left: 10,
-            fontSize: 110,
-            lineHeight: 110,
-            transform: [{ rotate: '12deg' }],
-          }]}>?</ThemedText>
-
-          <ThemedText style={[styles.watermark, {
-            color: AccentPalette[3] + '10',
-            fontFamily: roundedFont('800'),
-            position: 'absolute',
-            bottom: 120,
-            right: 24,
-            fontSize: 80,
-            lineHeight: 80,
-            transform: [{ rotate: '-8deg' }],
-          }]}>?</ThemedText>
-
-          <ThemedText style={[styles.watermark, {
-            color: AccentPalette[4] + '0A',
-            fontFamily: roundedFont('800'),
-            position: 'absolute',
-            top: '38%',
-            left: -10,
-            fontSize: 140,
-            lineHeight: 140,
-            transform: [{ rotate: '20deg' }],
-          }]}>?</ThemedText>
-        </View>
-
         {/* Top-aligned stage — a real ScrollView, not a flex:1 "push to bottom" layout, so a
             long recent-searches list (up to MAX_VISIBLE) can never overflow into and visually
             overlap the "Recently viewed" shelf below it; it just scrolls instead. */}
         <ScrollView
           style={{ flex: 1 }}
-          contentContainerStyle={[styles.stage, { paddingTop: insets.top + 80 }]}
+          contentContainerStyle={[styles.stage, { paddingTop: insets.top + Spacing.md }]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
 
-          {/* Headline */}
-          <ThemedText style={[styles.headline, { color: theme.text, fontFamily: roundedFont('800') }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-            {t('exploreHeadline')}
+          {/* Screen title, same size and position as Home's, so the search field sits near the top. */}
+          <ThemedText type="title1" accessibilityRole="header" numberOfLines={1}>
+            {t('tabExplore')}
           </ThemedText>
 
-          {/* Search card */}
-          <TouchableOpacity
+          {/* Search card — a full pill (shape lock); the accent glow marks focus */}
+          <Pressable
             style={[
               styles.searchCard,
               {
                 backgroundColor: theme.surface,
-                borderColor: focused || searchText.length > 0 ? accent : theme.border,
-                shadowColor: focused || searchText.length > 0 ? accent : '#000',
-                shadowOpacity: focused || searchText.length > 0 ? 0.2 : 0.06,
+                borderColor: active ? accent : theme.border,
               },
+              active ? { boxShadow: `0px 6px 16px ${accent}33` } : null,
             ]}
-            activeOpacity={1}
             onPress={() => inputRef.current?.focus()}
+            accessible={false}
           >
-            <Ionicons name="search-outline" size={21} color={focused || searchText.length > 0 ? accent : theme.secondary} />
+            <Ionicons name="search-outline" size={21} color={active ? accent : theme.textMuted} />
             <TextInput
               ref={inputRef}
-              style={[styles.searchInput, { color: theme.text, fontFamily: roundedFont('500') }]}
+              style={[styles.searchInput, { color: theme.text, fontFamily: roundedFont('500'), fontWeight: roundedWeight('500') }]}
               placeholder={t('explorePlaceholder')}
-              placeholderTextColor={theme.secondary}
+              placeholderTextColor={theme.textMuted}
               value={searchText}
               onChangeText={setSearchText}
               onSubmitEditing={() => saveAndNavigate(searchText)}
@@ -199,59 +178,103 @@ export default function ExploreScreen() {
               onBlur={() => setFocused(false)}
               returnKeyType="search"
               autoCorrect={false}
+              accessibilityLabel={t('explorePlaceholder')}
+              maxFontSizeMultiplier={1.5}
             />
             {searchText.length > 0 && (
-              <TouchableOpacity
-                style={[styles.inlineSearchButton, { backgroundColor: accent }]}
+              <IconButton
+                icon="arrow-forward"
+                size={34}
+                backgroundColor={accent}
+                color={onAccent(accent)}
+                accessibilityLabel={t('exploreSearch')}
                 onPress={() => saveAndNavigate(searchText)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Ionicons name="arrow-forward" size={17} color="#fff" />
-              </TouchableOpacity>
+              />
             )}
-          </TouchableOpacity>
+          </Pressable>
 
           {/* Recent searches / hint — stays static regardless of typing, so the page doesn't
               shift as the user types */}
           {recentSearches.length > 0 ? (
-            <View style={styles.recentContainer}>
-              {/* Header row */}
+            <View>
               <View style={styles.recentHeader}>
-                <ThemedText style={[styles.recentLabel, { color: theme.secondary, fontFamily: roundedFont('600') }]}>
-                  Your recent searches
+                <ThemedText type="callout" muted>
+                  {t('exploreRecentSearches')}
                 </ThemedText>
-                <TouchableOpacity onPress={clearAllRecent} hitSlop={{ top: 8, bottom: 8, left: 12, right: 4 }} activeOpacity={0.6}>
-                  <ThemedText style={[styles.clearAllText, { color: theme.secondary, fontFamily: roundedFont('500') }]}>
-                    Clear all
-                  </ThemedText>
-                </TouchableOpacity>
+                <Pressable onPress={clearAllRecent} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('exploreClearAll')}>
+                  {({ pressed }) => (
+                    <ThemedText type="footnote" muted style={{ opacity: pressed ? 0.5 : 0.8 }}>
+                      {t('exploreClearAll')}
+                    </ThemedText>
+                  )}
+                </Pressable>
               </View>
 
-              {/* List */}
               {recentSearches.slice(0, MAX_VISIBLE).map((s, i) => (
-                <TouchableOpacity
+                <Pressable
                   key={i}
-                  style={[styles.recentItem, { borderBottomColor: theme.border + '60' }, i < Math.min(recentSearches.length, MAX_VISIBLE) - 1 && { borderBottomWidth: StyleSheet.hairlineWidth }]}
+                  style={({ pressed }) => [
+                    styles.recentItem,
+                    { borderBottomColor: theme.border, opacity: pressed ? 0.65 : 1 },
+                    i < Math.min(recentSearches.length, MAX_VISIBLE) - 1 && { borderBottomWidth: StyleSheet.hairlineWidth },
+                  ]}
                   onPress={() => saveAndNavigate(s)}
-                  activeOpacity={0.65}
+                  accessibilityRole="button"
+                  accessibilityLabel={s}
                 >
-                  <Ionicons name="time-outline" size={15} color={theme.secondary} style={{ opacity: 0.5 }} />
-                  <ThemedText style={[styles.recentText, { color: theme.text, fontFamily: roundedFont('500') }]} numberOfLines={1}>
+                  <Ionicons name="time-outline" size={15} color={theme.textMuted} />
+                  <ThemedText type="subhead" style={styles.recentText} numberOfLines={1}>
                     {s}
                   </ThemedText>
-                  <TouchableOpacity
+                  <IconButton
+                    icon="close"
+                    variant="plain"
+                    size={24}
+                    color={theme.textMuted}
+                    accessibilityLabel={t('exploreRemoveRecent')}
                     onPress={() => removeRecent(s)}
-                    hitSlop={{ top: 8, bottom: 8, left: 12, right: 4 }}
-                  >
-                    <Ionicons name="close" size={14} color={theme.secondary} style={{ opacity: 0.4 }} />
-                  </TouchableOpacity>
-                </TouchableOpacity>
+                  />
+                </Pressable>
               ))}
             </View>
-          ) : (
-            <ThemedText style={[styles.hint, { color: theme.secondary, fontFamily: roundedFont('400') }]}>
-              {t('exploreHint')}
-            </ThemedText>
+          ) : null}
+
+          {/* Browse by genre: every genre in a three-row strip that scrolls sideways, so the
+              section stays short and Recently viewed stays in view. Tiles stay plain; only
+              the small 3D emoji brings colour (subtle, Instacart/Notion-style). */}
+          {genres.length > 0 && (
+            <View style={styles.genreSection}>
+              <SectionHeader title={t('exploreGenres')} />
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.edgeBleed}
+                contentContainerStyle={styles.genreStripContent}
+              >
+                {genreColumns.map((column, c) => (
+                  <View key={c} style={styles.genreColumn}>
+                    {column.map(g => {
+                      const label = isGreek ? g.name_el : g.name_en;
+                      return (
+                        <Pressable
+                          key={g.slug}
+                          onPress={() => openGenre(g)}
+                          accessibilityRole="button"
+                          accessibilityLabel={label}
+                          style={({ pressed }) => [
+                            styles.genreTile,
+                            { width: genreTileWidth, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, opacity: pressed ? 0.75 : 1 },
+                          ]}
+                        >
+                          <Image source={GENRE_ICONS_3D[g.slug] ?? Icons3D.books} style={styles.genreIcon} contentFit="contain" accessible={false} />
+                          <ThemedText type="callout" numberOfLines={2} style={styles.genreLabel}>{label}</ThemedText>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
           )}
 
           {/* Recently viewed books — now just the next item in scroll flow, not pinned via
@@ -259,15 +282,16 @@ export default function ExploreScreen() {
               and visually overlap this section). */}
           {recentlyViewed.length > 0 && (
             <View style={styles.recentlyViewedSection}>
-              <ThemedText style={[styles.recentlyViewedLabel, { color: theme.secondary, fontFamily: roundedFont('600') }]}>
-                Recently viewed
-              </ThemedText>
-              <HorizontalBookShelf
-                books={recentlyViewed}
-                keyPrefix="rv"
-                contentPaddingHorizontal={0}
-                onPressBook={book => router.push({ pathname: '/book-details', params: { book: JSON.stringify(book) } })}
-              />
+              <SectionHeader title={t('homeRecentlyViewed')} />
+              <View style={styles.edgeBleed}>
+                <HorizontalBookShelf
+                  books={recentlyViewed}
+                  keyPrefix="rv"
+                  contentPaddingHorizontal={Spacing.screen}
+                  cardWidth={112}
+                  onPressBook={book => router.push({ pathname: '/book-details', params: { book: JSON.stringify(book) } })}
+                />
+              </View>
             </View>
           )}
         </ScrollView>
@@ -299,83 +323,61 @@ const TOP_FADE = 28;
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  watermark: { fontWeight: '900' },
   stage: {
-    paddingHorizontal: 24,
+    paddingHorizontal: Spacing.screen,
     paddingBottom: TAB_BAR_CONTENT_CLEARANCE,
     alignItems: 'stretch',
-    gap: 20,
+    gap: Spacing.mdl,
     zIndex: 1,
-  },
-  headline: {
-    fontSize: 38,
-    fontWeight: '800',
-    lineHeight: 44,
-    letterSpacing: -0.5,
   },
   searchCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 18,
-    height: 60,
-    borderRadius: 20,
+    gap: Spacing.smd,
+    paddingLeft: Spacing.mdl,
+    paddingRight: Spacing.smd,
+    height: 56,
+    borderRadius: BorderRadius.full,
     borderWidth: 1.5,
-    shadowOffset: { width: 0, height: 6 },
-    shadowRadius: 16,
-    elevation: 3,
   },
   searchInput: {
     flex: 1,
     fontSize: 16,
     height: '100%',
   },
-  inlineSearchButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  genreSection: { gap: Spacing.md, paddingTop: Spacing.sm },
+  // The strip bleeds to the screen edges (stage has the gutter) and re-adds it as content padding.
+  edgeBleed: { marginHorizontal: -Spacing.screen },
+  genreStripContent: { paddingHorizontal: Spacing.screen, gap: Spacing.smd },
+  genreColumn: { gap: Spacing.smd },
+  genreTile: {
+    height: 64,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    borderRadius: BorderRadius.ms,
   },
-  hint: {
-    fontSize: 14,
-    textAlign: 'center',
-    opacity: 0.7,
-  },
-  recentContainer: {
-    gap: 0,
-  },
+  genreLabel: { flex: 1 },
+  genreIcon: { width: 34, height: 34 },
   recentHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 8,
-  },
-  recentLabel: {
-    fontSize: 15,
-    fontWeight: '600',
+    paddingBottom: Spacing.sm,
   },
   recentItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 13,
+    gap: Spacing.smd,
+    minHeight: 48,
   },
   recentText: {
     flex: 1,
-    fontSize: 13,
-  },
-  clearAllText: {
-    fontSize: 13,
-    opacity: 0.6,
   },
   recentlyViewedSection: {
-    paddingTop: 24,
-    gap: 14,
-  },
-  recentlyViewedLabel: {
-    fontSize: 15,
-    fontWeight: '600',
+    paddingTop: Spacing.lg,
+    gap: Spacing.md,
   },
   fadeBottom: {
     position: 'absolute',

@@ -1,10 +1,11 @@
 import { ThemedText } from '@/components/themed-text';
-import { Colors } from '@/constants/theme';
+import { BorderRadius, Colors, Elevation, Spacing } from '@/constants/theme';
 import { Book } from '@/constants/types';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Image } from 'expo-image';
 import React, { useMemo } from 'react';
-import { FlatList, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { FlatList, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 type CompactBookGridProps = {
   books: Book[];
@@ -27,8 +28,10 @@ export default function CompactBookGrid({
   onEndReachedThreshold = 0.3,
   ListFooterComponent,
 }: CompactBookGridProps) {
+  const { t } = useTranslation();
   const colorScheme = useColorScheme() ?? 'light';
   const theme = Colors[colorScheme];
+  const elevation = Elevation[colorScheme];
   const { width } = useWindowDimensions();
 
   const gap = 12;
@@ -54,20 +57,27 @@ export default function CompactBookGrid({
       ListFooterComponent={ListFooterComponent}
       renderItem={({ item }) => {
         return (
-          <TouchableOpacity style={[styles.gridCard, { width: cardWidth }]} onPress={() => onPressBook(item)} activeOpacity={0.85}>
-            <Image
-              source={{ uri: item.coverUrl || undefined }}
-              style={[styles.gridCover, { backgroundColor: theme.border }]}
-              contentFit="cover"
-              transition={300}
-            />
-            <ThemedText style={styles.gridTitle} numberOfLines={2}>
-              {item.title || 'Unknown Title'}
+          <Pressable
+            style={({ pressed }) => [styles.gridCard, { width: cardWidth, opacity: pressed ? 0.85 : 1 }]}
+            onPress={() => onPressBook(item)}
+            accessibilityRole="button"
+            accessibilityLabel={[item.title, item.authors?.[0]].filter(Boolean).join(', ')}
+          >
+            <View style={[styles.coverFrame, elevation.card]}>
+              <Image
+                source={{ uri: item.coverUrl || undefined }}
+                style={[styles.gridCover, { backgroundColor: theme.border }]}
+                contentFit="cover"
+                transition={300}
+              />
+            </View>
+            <ThemedText type="footnote" font="serif" numberOfLines={2}>
+              {item.title || t('unknownTitle')}
             </ThemedText>
-            <ThemedText style={[styles.gridAuthor, { color: theme.secondary }]} numberOfLines={1}>
-              {item.authors?.[0] || 'Unknown Author'}
+            <ThemedText type="caption" muted style={styles.gridAuthor} numberOfLines={1}>
+              {item.authors?.[0] || t('unknownAuthor')}
             </ThemedText>
-          </TouchableOpacity>
+          </Pressable>
         );
       }}
       ItemSeparatorComponent={() => null}
@@ -78,30 +88,22 @@ export default function CompactBookGrid({
 const styles = StyleSheet.create({
   gridRow: {
     justifyContent: 'space-between',
-    marginBottom: 14,
+    marginBottom: Spacing.md,
   },
   gridCard: {
     padding: 0,
   },
+  coverFrame: {
+    borderRadius: BorderRadius.sm,
+    marginBottom: Spacing.sm,
+  },
   gridCover: {
     width: '100%',
     aspectRatio: 0.7,
-    borderRadius: 10,
-    marginBottom: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 5,
-  },
-  gridTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    lineHeight: 17,
+    borderRadius: BorderRadius.sm,
   },
   gridAuthor: {
-    marginTop: 3,
-    fontSize: 11,
+    marginTop: Spacing.xxs,
     fontWeight: '500',
   },
 });

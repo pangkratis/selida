@@ -1,4 +1,4 @@
-import { ROUNDED_FONT_FILES } from '@/constants/theme';
+import { FONT_FILES } from '@/constants/theme';
 import { useFonts } from 'expo-font';
 import { DialogProvider } from '@/components/app-dialog';
 import ErrorBoundary from '@/components/error-boundary';
@@ -212,7 +212,7 @@ function Root() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts(ROUNDED_FONT_FILES);
+  const [fontsLoaded, fontError] = useFonts(FONT_FILES);
 
   // The saved light/dark choice is read before the first render so the app
   // never flashes the wrong theme.

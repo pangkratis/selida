@@ -1,13 +1,14 @@
 // app/(auth)/login.tsx
 import AuthBackgroundCircles from '@/components/auth-background-circles';
 import FloatingField from '@/components/floating-field';
-import { AccentPalette, BorderRadius, Colors, Spacing, roundedFont, roundedWeight } from '@/constants/theme';
+import { ThemedText } from '@/components/themed-text';
+import { Button } from '@/components/ui/button';
+import { AccentPalette, BorderRadius, Colors, Elevation, Spacing, roundedFont } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { logEvent } from '@/services/analytics';
 import { logError } from '@/services/errorLog';
 import { GoogleSignInCancelledError, signInWithGoogle } from '@/services/socialAuth';
 import { supabase } from '@/services/supabaseConfig';
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -20,9 +21,8 @@ import {
     Platform,
     Pressable,
     ScrollView,
-    Text,
+    StyleSheet,
     TextInput,
-    TouchableOpacity,
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -124,22 +124,23 @@ export default function LoginScreen() {
                                     source={require('../../assets/images/selida-mark.png')}
                                     style={{ width: 76, height: 76 * (600 / 1040) }}
                                     contentFit="contain"
+                                    accessibilityIgnoresInvertColors
                                 />
-                                <Text style={{ fontSize: 26, fontWeight: roundedWeight('700'), letterSpacing: -0.3, color: theme.text, marginTop: Spacing.sm, fontFamily: roundedFont('700') }}>
+                                <ThemedText type="title1" style={{ fontWeight: '700', marginTop: Spacing.sm }}>
                                     Selida
-                                </Text>
+                                </ThemedText>
                             </View>
 
                             {/* Headline */}
-                            <Text style={{ fontSize: 32, fontWeight: roundedWeight('800'), lineHeight: 36, color: theme.text, letterSpacing: -0.5, fontFamily: roundedFont('800') }}>
+                            <ThemedText type="display" accessibilityRole="header">
                                 {t('loginTitle')}
-                            </Text>
-                            <Text style={{ fontSize: 14.5, color: theme.secondary, marginTop: Spacing.sm, fontFamily: roundedFont('500') }}>
+                            </ThemedText>
+                            <ThemedText type="subhead" muted style={{ marginTop: Spacing.sm }}>
                                 {t('loginTagline')}
-                            </Text>
+                            </ThemedText>
 
                             {/* Fields */}
-                            <View style={{ marginTop: Spacing.xl, gap: 14 }}>
+                            <View style={{ marginTop: Spacing.xl, gap: Spacing.smd }}>
                                 <FloatingField
                                     label={t('loginEmail')}
                                     value={email}
@@ -160,85 +161,56 @@ export default function LoginScreen() {
                                 />
                             </View>
 
-                            <TouchableOpacity onPress={openReset} style={{ alignSelf: 'flex-end', marginTop: Spacing.sm }}>
-                                <Text style={{ fontSize: 12.5, fontWeight: roundedWeight('600'), color: theme.secondary, fontFamily: roundedFont('600') }}>
+                            <Pressable onPress={openReset} hitSlop={10} accessibilityRole="button" style={{ alignSelf: 'flex-end', marginTop: Spacing.sm }}>
+                                <ThemedText type="footnote" muted style={{ fontWeight: '600' }}>
                                     {t('loginForgotPassword')}
-                                </Text>
-                            </TouchableOpacity>
+                                </ThemedText>
+                            </Pressable>
 
                             {authError ? (
-                                <Text style={{ fontSize: 13, color: theme.error, marginTop: Spacing.md, textAlign: 'center', fontFamily: roundedFont('500') }}>
+                                <ThemedText type="footnote" accessibilityLiveRegion="polite" style={{ color: theme.destructive, marginTop: Spacing.md, textAlign: 'center' }}>
                                     {authError}
-                                </Text>
+                                </ThemedText>
                             ) : null}
 
-                            <TouchableOpacity
-                                style={{
-                                    height: 54,
-                                    borderRadius: BorderRadius.pill,
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    marginTop: Spacing.lg,
-                                    backgroundColor: accent,
-                                    shadowColor: accent,
-                                    shadowOffset: { width: 0, height: 8 },
-                                    shadowOpacity: 0.32,
-                                    shadowRadius: 14,
-                                    elevation: 5,
-                                    opacity: isLoading ? 0.7 : 1,
-                                }}
+                            <Button
+                                label={isLoading ? t('loginLoading') : t('loginButton')}
+                                color={accent}
+                                fullWidth
+                                loading={isLoading}
                                 onPress={handleLogin}
-                                disabled={isLoading}
-                                activeOpacity={0.85}
-                            >
-                                <Text style={{ color: '#fff', fontSize: 16, fontWeight: roundedWeight('700'), fontFamily: roundedFont('700') }}>
-                                    {isLoading ? t('loginLoading') : t('loginButton')}
-                                </Text>
-                            </TouchableOpacity>
+                                style={{ marginTop: Spacing.lg }}
+                            />
 
                             {/* Divider */}
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: Spacing.lg }}>
-                                <View style={{ flex: 1, height: 1, backgroundColor: theme.border }} />
-                                <Text style={{ fontSize: 13, color: theme.secondary, marginHorizontal: Spacing.sm, fontFamily: roundedFont('500') }}>
+                                <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: theme.border }} />
+                                <ThemedText type="footnote" muted style={{ marginHorizontal: Spacing.sm }}>
                                     {t('authOr')}
-                                </Text>
-                                <View style={{ flex: 1, height: 1, backgroundColor: theme.border }} />
+                                </ThemedText>
+                                <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: theme.border }} />
                             </View>
 
-                            <TouchableOpacity
-                                style={{
-                                    height: 54,
-                                    borderRadius: BorderRadius.pill,
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    flexDirection: 'row',
-                                    gap: Spacing.sm,
-                                    marginTop: Spacing.lg,
-                                    backgroundColor: theme.surface,
-                                    borderWidth: 1,
-                                    borderColor: theme.border,
-                                    opacity: isGoogleLoading ? 0.7 : 1,
-                                }}
-                                onPress={handleGoogleSignIn}
+                            <Button
+                                label={isGoogleLoading ? t('authGoogleLoading') : t('authGoogleButton')}
+                                icon="logo-google"
+                                variant="secondary"
+                                fullWidth
                                 disabled={isGoogleLoading || isLoading}
-                                activeOpacity={0.85}
-                            >
-                                <Ionicons name="logo-google" size={18} color={theme.text} />
-                                <Text style={{ color: theme.text, fontSize: 16, fontWeight: roundedWeight('700'), fontFamily: roundedFont('700') }}>
-                                    {isGoogleLoading ? t('authGoogleLoading') : t('authGoogleButton')}
-                                </Text>
-                            </TouchableOpacity>
+                                onPress={handleGoogleSignIn}
+                                style={{ marginTop: Spacing.lg }}
+                            />
 
                             {/* Sign Up Link */}
                             <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: Spacing.lg }}>
-                                <Text style={{ fontSize: 14, color: theme.secondary, fontFamily: roundedFont('500') }}>
+                                <ThemedText type="subhead" muted>
                                     {t('loginNoAccount')}{' '}
-                                </Text>
-                                <TouchableOpacity onPress={() => router.push('/signup')}>
-                                    <Text style={{ fontSize: 14, fontWeight: roundedWeight('700'), color: accent, fontFamily: roundedFont('700') }}>
+                                </ThemedText>
+                                <Pressable onPress={() => router.push('/signup')} hitSlop={10} accessibilityRole="link">
+                                    <ThemedText type="subhead" style={{ fontWeight: '700', color: accent }}>
                                         {t('loginCreate')}
-                                    </Text>
-                                </TouchableOpacity>
+                                    </ThemedText>
+                                </Pressable>
                             </View>
 
                             {/* Legal line last, under the account switch link. */}
@@ -251,32 +223,27 @@ export default function LoginScreen() {
             {/* ── Reset password modal ─────────────────────────────── */}
             <Modal visible={resetVisible} transparent animationType="fade" onRequestClose={() => setResetVisible(false)}>
                 <Pressable
-                    style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', padding: Spacing.xl }}
+                    style={{ flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.45)', alignItems: 'center', justifyContent: 'center', padding: Spacing.xl }}
                     onPress={() => setResetVisible(false)}
                 >
                     <Pressable onPress={() => {}} style={{ width: '100%' }}>
-                        <View style={{
+                        <View style={[{
                             backgroundColor: theme.surface,
-                            borderRadius: BorderRadius.lg,
+                            borderRadius: BorderRadius.xl,
                             padding: Spacing.lg,
-                            shadowColor: '#000',
-                            shadowOffset: { width: 0, height: 8 },
-                            shadowOpacity: 0.18,
-                            shadowRadius: 20,
-                            elevation: 10,
-                        }}>
-                            <Text style={{ fontSize: 18, fontWeight: roundedWeight('700'), color: theme.text, fontFamily: roundedFont('700') }}>
+                        }, Elevation[colorScheme].floating]}>
+                            <ThemedText type="title3" accessibilityRole="header">
                                 {t('loginResetTitle')}
-                            </Text>
-                            <Text style={{ fontSize: 13.5, color: theme.secondary, marginTop: 6, marginBottom: Spacing.md, fontFamily: roundedFont('500') }}>
+                            </ThemedText>
+                            <ThemedText type="footnote" muted style={{ marginTop: Spacing.xs, marginBottom: Spacing.md }}>
                                 {t('loginResetSubtitle')}
-                            </Text>
+                            </ThemedText>
                             <TextInput
                                 style={{
                                     height: 48,
                                     borderWidth: 1.5,
                                     borderColor: theme.border,
-                                    borderRadius: BorderRadius.md,
+                                    borderRadius: BorderRadius.ms,
                                     paddingHorizontal: Spacing.md,
                                     fontSize: 15,
                                     fontFamily: roundedFont('400'),
@@ -284,33 +251,18 @@ export default function LoginScreen() {
                                     color: theme.text,
                                 }}
                                 placeholder="your@email.com"
-                                placeholderTextColor={theme.secondary}
+                                placeholderTextColor={theme.textMuted}
+                                accessibilityLabel={t('loginEmail')}
+                                maxFontSizeMultiplier={1.5}
                                 value={resetEmail}
                                 onChangeText={setResetEmail}
                                 keyboardType="email-address"
                                 autoCapitalize="none"
                                 autoCorrect={false}
                             />
-                            <View style={{ flexDirection: 'row', gap: 10, marginTop: Spacing.lg }}>
-                                <TouchableOpacity
-                                    onPress={() => setResetVisible(false)}
-                                    style={{ flex: 1, height: 48, borderRadius: BorderRadius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.background }}
-                                    activeOpacity={0.8}
-                                >
-                                    <Text style={{ fontSize: 15, fontWeight: roundedWeight('600'), color: theme.secondary, fontFamily: roundedFont('600') }}>
-                                        {t('cancel')}
-                                    </Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    onPress={sendResetEmail}
-                                    disabled={resetSending}
-                                    style={{ flex: 1, height: 48, borderRadius: BorderRadius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: accent, opacity: resetSending ? 0.7 : 1 }}
-                                    activeOpacity={0.85}
-                                >
-                                    <Text style={{ fontSize: 15, fontWeight: roundedWeight('700'), color: '#fff', fontFamily: roundedFont('700') }}>
-                                        {t('loginResetSend')}
-                                    </Text>
-                                </TouchableOpacity>
+                            <View style={{ flexDirection: 'row', gap: Spacing.smd, marginTop: Spacing.lg }}>
+                                <Button label={t('cancel')} variant="secondary" size="md" onPress={() => setResetVisible(false)} style={{ flex: 1 }} />
+                                <Button label={t('loginResetSend')} color={accent} size="md" loading={resetSending} onPress={sendResetEmail} style={{ flex: 1 }} />
                             </View>
                         </View>
                     </Pressable>

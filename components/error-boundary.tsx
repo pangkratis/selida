@@ -35,7 +35,7 @@ function ErrorFallback({ error, onRetry }: { error: Error; onRetry: () => void }
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <View style={[styles.iconCircle, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      <View style={[styles.iconCircle, { backgroundColor: theme.surface }]}>
         <Ionicons name="alert-circle-outline" size={40} color={accent} />
       </View>
 
@@ -112,7 +112,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.full,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
     marginBottom: Spacing.xs,
   },
   title: {
