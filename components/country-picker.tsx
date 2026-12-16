@@ -1,8 +1,12 @@
-import { COUNTRIES, Country } from '@/constants/countries';
+import { FLAG_IMAGES } from '@/constants/flag-images';
+import { Image } from 'expo-image';
+import { COUNTRIES, Country, countryName } from '@/constants/countries';
+import { ThemedText } from '@/components/themed-text';
 import { AccentPalette, BorderRadius, Colors, Spacing, roundedFont, roundedWeight } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
     FlatList,
     Modal,
@@ -20,17 +24,22 @@ interface CountryPickerProps {
     selectedCode?: string;
 }
 
+/** Lowercase without accents, so «ελλαδα» finds Ελλάδα. */
+const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 export default function CountryPicker({ visible, onClose, onSelect, selectedCode }: CountryPickerProps) {
     const colorScheme = useColorScheme() ?? 'light';
     const theme = Colors[colorScheme];
     const accent = AccentPalette[0];
     const [search, setSearch] = useState('');
+    const { t, i18n } = useTranslation();
+    const lang = i18n.language;
 
     const filtered = useMemo(() => {
         if (!search.trim()) return COUNTRIES;
         const term = search.toLowerCase().trim();
         return COUNTRIES.filter(
-            c => c.name.toLowerCase().includes(term) || c.code.toLowerCase().includes(term)
+            c => fold(c.name).includes(fold(term)) || fold(c.nameEl).includes(fold(term)) || c.code.toLowerCase().includes(term)
         );
     }, [search]);
 
@@ -63,14 +72,9 @@ export default function CountryPicker({ visible, onClose, onSelect, selectedCode
                     borderBottomWidth: 1,
                     borderBottomColor: theme.border,
                 }}>
-                    <Text style={{
-                        fontSize: 20,
-                        fontWeight: roundedWeight('700'),
-                        color: theme.text,
-                        fontFamily: roundedFont('700'),
-                    }}>
-                        Select Country
-                    </Text>
+                    <ThemedText type="title2" accessibilityRole="header">
+                        {t('countryPickerTitle')}
+                    </ThemedText>
                     <TouchableOpacity
                         onPress={handleClose}
                         style={{
@@ -110,7 +114,7 @@ export default function CountryPicker({ visible, onClose, onSelect, selectedCode
                                 color: theme.text,
                                 fontFamily: roundedFont('400'),
                             }}
-                            placeholder="Search countries..."
+                            placeholder={t('countrySearchPlaceholder')}
                             placeholderTextColor={theme.secondary}
                             value={search}
                             onChangeText={setSearch}
@@ -145,7 +149,11 @@ export default function CountryPicker({ visible, onClose, onSelect, selectedCode
                                 onPress={() => handleSelect(item)}
                                 activeOpacity={0.7}
                             >
-                                <Text style={{ fontSize: 24 }}>{item.flag}</Text>
+                                {FLAG_IMAGES[item.code] ? (
+                                    <Image source={FLAG_IMAGES[item.code]} style={{ width: 30, height: 30 }} contentFit="contain" accessible={false} />
+                                ) : (
+                                    <Text style={{ fontSize: 24 }}>{item.flag}</Text>
+                                )}
                                 <Text style={{
                                     flex: 1,
                                     fontSize: 16,
@@ -153,7 +161,7 @@ export default function CountryPicker({ visible, onClose, onSelect, selectedCode
                                     color: isSelected ? accent : theme.text,
                                     fontFamily: roundedFont(isSelected ? '700' : '400'),
                                 }}>
-                                    {item.name}
+                                    {countryName(item, lang)}
                                 </Text>
                                 <Text style={{
                                     fontSize: 13,
