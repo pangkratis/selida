@@ -3,8 +3,13 @@
 ## Screens (app/(tabs)/)
 
 ### Home (index.tsx) — Complete & Polished
-- Banner carousel: 3 gradient banners, auto-scroll every 4s, dot pagination with AccentPalette
-- Continue Reading: books with status='reading', dual-state timer (play/stop), circular progress rings, real-time elapsed time display
+- **Mobbin redesign pass (2026-12-11, uncommitted at time of writing)**: header = one `title1`
+  "<greeting>, <first name>" (first word of displayName; numberOfLines 2 so it wraps, never
+  truncates — the full name truncated on medium phones). No emoji, no display-size name, no subtitle
+  (`homeSubtitle` deleted). 🔥 removed from `homeTrending`. Tried and dropped the same day at the
+  owner's request: a "Continue reading" row (Selida is not a reading app) and a search pill on Home
+  ("overkill, we have a search page"). Owner: take references from any discovery app with
+  recommendation rows (Netflix, Disney+, Apple TV, Hulu…), not only book apps.
 - **Endless shelves (2026-10-15)**: Home is meant to be browsed by scrolling the shelves; "See all" →
   book-list is the fallback. Every shelf except Recently Viewed is one `PagedShelfSection`
   (index.tsx) → `usePagedShelf` (hooks/use-paged-shelf.ts: pages of 24, loads the next page when
@@ -20,7 +25,20 @@
   scan, `createdAt` index), orders by bookStats engagement then a per-user per-day md5 shuffle
   (stable while paging, rotates daily), excludes the caller's reading list server-side, and
   reads `books` for the page only. Author kind collapses editions by title. 20–400 ms warm.
-- **One swipe = one book, centred (2026-10-21, replaces the earlier snap-to-start)**: Home shelves
+- **Skeletons + shelf icons (2026-12-11)**: `ShelfSkeleton` (index.tsx) replaces the shelf spinners —
+  grey `theme.border` blocks in the shelf's footprint (header bar + 4 covers, or header + featured
+  card), opacity pulse 0.55↔1 / 700 ms. Every shelf header has one small icon (now 3D, see "3D icons"; was a palette Ionicon)
+  (`SHELF_ICONS`: recommended sparkles/yellow, trending flame/pink, because-you-read book/blue,
+  author person/purple, popular star/yellow, quick timer/green, recent eye/blue, new leaf/green) —
+  the owner's "neutral screen, small colourful details" feel (Notion, Instacart).
+- **2026-12-11 (owner): Home no longer uses the carousel.** Shelves are plain `HorizontalBookShelf`
+  with `cardWidth={SHELF_COVER_WIDTH}` (112 dp, ~3 covers + a peek) and free scrolling
+  (`decelerationRate` 'normal' for every non-carousel shelf, Explore/onboarding included).
+  Recommended is now `variant="featured"` → `FeaturedBookRow` in index.tsx: wide surface cards
+  (≤360 dp, 100×150 cover, serif title3, author + rating, 4-line description), one card per swipe
+  (`snapToInterval` + `disableIntervalMomentum`). References: Peacock, Disney+, Tubi heroes; Netflix,
+  HBO Max, Hulu rows. `snapCenter` code stays in the component, unused by Home.
+- (historical) **One swipe = one book, centred (2026-10-21, replaces the earlier snap-to-start)**: Home shelves
   pass `snapCenter` to `HorizontalBookShelf`. The first book rests at the left margin (20 dp); every
   later book snaps to the screen centre with the margin included in the maths
   (`offset_i = left + 156·i + 70 − viewport/2`, `buildSnapOffsets`; right padding `(viewport−140)/2`
@@ -63,7 +81,32 @@
 - Pull-to-refresh via RefreshControl; useRef for interval management
 
 ### Explore (explore.tsx) — Complete & Refined
-- **Accent is purple (2026-11-21)**: `accent = AccentPalette[4]` (#C07ED6, the Explore tab color) for the search card's focus border/glow, magnifier and search button — was blue [1]. The background '?' watermarks keep their mixed palette colors.
+- **Mobbin pass (2026-12-11, uncommitted at time of writing)**: '?' watermarks removed; display
+  headline "Find your next read" replaced by a `title1` screen title (`tabExplore`) at
+  `insets.top + Spacing.md`, same as Home's header, so the search field sits near the top
+  (`exploreHeadline` key deleted). Gutter 24 → `Spacing.screen` (20). Recently viewed covers 112 dp
+  like Home. References: Blinkist / The Atlantic search tabs (title + field at top), eBay, Substack,
+  OpenSea (field first, plain background). Notes below about watermarks are historical.
+  **Genre grid (same day)**: under the field (after recent searches) a "Είδη"/"Genres" two-column
+  grid of plain surface tiles from `get_browsable_genres(40)` sorted by `sort_order` (25 genres on
+  2026-12-11). Tap → `/book-list` `{type:'genre', key:<slug>, title:<localized name>}`; book-list
+  pages it with `fetchShelfPage('genre', slug, offset, 30)` (same RPC as Home shelves). The
+  `exploreHint` line (it repeated the placeholder) was deleted. References: Prime Video, Google TV,
+  Roku, Tubi, Goodreads search tabs.
+  Revised same day (owner: "all genres dumped", "boring", app is playful like the logo): only 6
+  tiles, "Όλα"/"Λιγότερα" toggles the rest in place (`GENRES_COLLAPSED`); grid now sits AFTER the
+  Recently viewed shelf so that shelf is visible without scrolling; tiles are tinted with
+  `AccentPalette[i % 5]` and carry a big rotated per-genre Ionicon in the corner (`GENRE_ICONS`).
+  References: Spotify / Particle / Roku coloured genre tiles with corner art.
+  Revised again (owner): genres back ABOVE Recently viewed, as a horizontal three-row strip of all
+  genres (columns of `GENRE_ROWS`=3, tile ≈42% of screen width so the next column peeks); the
+  See-all toggle was dropped. Strip and Recently viewed shelf both bleed to the screen edges
+  (`edgeBleed` negative margin + gutter as content padding).
+  Toned down (owner: "subtle, not screaming FUN", pointed at Instacart home): tiles are plain
+  `theme.surface` + card elevation, 64 dp, label left, upright 26 dp Ionicon right — the icon is the
+  ONLY coloured part (AccentPalette cycle). No tinted backgrounds, no big rotated corner glyphs.
+- Tab switch animation (app/(tabs)/_layout.tsx `transitionSpec`) 650 → 400 ms (owner: too slow).
+- **Accent is purple (2026-11-21)**: `accent = AccentPalette[4]` (#C07ED6, the Explore tab color) for the search card's focus border/glow, magnifier and search button — was blue [1]. The background '?' watermarks were mixed palette colors; since the style system (2026-12-11, one accent per screen) they are all the purple accent.
 - **Top fade (2026-11-21)**: content scrolled up ran under the status bar. Absolute `LinearGradient` at the top: solid `theme.background` for `insets.top`, then fades out over `TOP_FADE` (28 dp); mirrors the existing bottom fade. Verified on the emulator. Profile got a 28 dp top fade too (its SafeAreaView has edges top, so content stops below the status bar with a hard edge; the fade sits at the top of the inner View). Home not checked.
 - Layout: decorative "?" watermarks behind everything (`pointerEvents:'none'`), inside one
   `ScrollView` (`style={{flex:1}}`, `contentContainerStyle={styles.stage}`): a headline, a search
@@ -374,6 +417,27 @@
   Beginnings", "Bookworm of Inner Worlds" (picks), "Team Spirit of Fairy Tales". Still mostly
   Bookworm because these users' lists really are Literature-only (no 2nd genre with ≥2 books) —
   variety comes from the theme flavour.
+
+### Profile — no avatar, no icons on coloured circles (2026-12-15)
+- Owner request: removed the initial-avatar circle beside the name (no photo upload, so it was
+  noise). Header = name (title1) + "My Library" subhead, then two bare muted icons on the right:
+  feedback (chatbubble-outline) and settings.
+- Feedback is no longer a floating yellow circle: `FeedbackButton` (only used on Profile) now
+  renders a plain `IconButton`, placed in the header row; the modal is unchanged.
+- Reader type card: the blue circle with an Ionicon is gone; shows the type's bare clay MASCOT at
+  52 pt (2026-12-15): `readerTypeIcon(type)` in `constants/reader-type-icons.ts` → mood mascot when
+  `type.mood` is set, else the genre's; fallback `GENRE_ICONS_3D[type.genre]`, then books. 43 PNGs
+  (25 genre slugs = reader_archetypes rows, 18 `mood-<slug>` = reader_mood_nouns rows), 128 px,
+  ~1.1 MB, in `assets/images/icons/reader-types/` (Higgsfield; 512 px in the zip). Current set = v2
+  (2026-12-15 evening): hand-made-clay chibi ANIMALS with calm grown-up faces, less detail (owner
+  rejected: v1 detailed toy-like animals — too much detail/"too AI", kid-like faces; and people).
+  v1 kept in `_removed-2026-12-15/reader-types-animals-v1/`.
+  The DB `icon` (Ionicons) field is unused now. A NEW row in either table needs a new PNG + map
+  entry, or it silently falls back to the genre clay icon. Optional, NOT run:
+  `sql/migration_49_reader_type_icon_images.sql` (nullable `icon_image` column on both tables).
+- Long-press status menu: rows have a thin border instead of tinted fills; wishlist/reading/
+  finished use the clay heart/open-book/check (same as the counts card), Remove is a bare red
+  trash glyph. `ListRow` gained `image` (bare clay icon) and `bareIcon` props; default unchanged.
 
 ### Profile — Reader type + stats card (2026-11-05, migration 39)
 - `components/reader-profile-card.tsx` — white surface card with the same radius/shadow as the
@@ -2018,3 +2082,177 @@ INSERT/UPDATE, the biblionet-proxy quota-exhaustion vector), in `issues-opportun
 - Redo a month: `select fn_ingest_queue_month(2026, 5);` Pause: `update ingest_state set enabled=false;`
   No admin screen yet — check progress with `select * from ingest_months order by year desc, month desc`.
 
+
+## UI skills + style system (2026-12-11)
+- **Light background is pure white `#FFFFFF` (owner, 2026-12-15)**, was `#FEFBF8` ("pale", owner disliked it). Cards
+  (`surface` #FFFFFF) now match the screen and stand out only by the `Elevation.outline` hairline (`#E6EDE6`) —
+  every surface container must keep that border. Native splash / Android icon background in app.json + icon PNGs
+  are still `#fefbf8` (needs new images + prebuild to change; difference is invisible). Dark mode unchanged.
+- **Skills vendored into `.claude/skills/`** (copied, pinned, reviewed; provenance in `.claude/skills/SOURCES.md`):
+  draftbit mobile-taste suite (mobile-taste, mobile-design-system, mobile-design-review, mobile-nav-plan,
+  mobile-redesign-screen, mobile-redesign-app + `_shared/`), Expo's expo-design-system, expo-native-ui,
+  expo-animation, expo-router, and 12 raintree hig-* skills. Not installed as plugins on purpose (plugins
+  auto-update unreviewed content; the Expo plugin also adds a remote MCP server). The HIG skills tell the agent
+  to run `npx hig-doctor .` — unpinned npm code, only with the owner's OK. Skills load in new sessions.
+- **Audit (2026-12-11, 10,340 lines in app/ + components/), escapes per 100 lines:** fontSize 2.3 (233 raw,
+  31 distinct sizes incl. half-points), spacing 2.0 (208 off-scale; 10/12/14/6/20 most common), shadows 1.3
+  (130 legacy lines), radius 0.9 (98 raw, 26 distinct), colors 0.8 (72 hex, mostly #000/#fff). Primary CTA
+  exists in ≥5 shapes; no shared Button/Card/Chip; 25 unused `Colors` keys; ThemedText presets are the Expo
+  template's; 19/24 files with tappables have no accessibilityRole/Label; no maxFontSizeMultiplier anywhere.
+  Contrast: white on #4CA55A is 3.1:1, textMuted #6B7A6B on bg 4.4:1, error #E85555 3.5:1, white on yellow 1.6:1.
+- **Approved 2026-12-11 (all tokens + all 3 risks) and being built — source of truth is now `MOBILE-DESIGN.md`
+  at the repo root.** Done: theme.ts tokens (semantic colors, Spacing/BorderRadius steps, `Typography`,
+  `Elevation`, `onAccent`, `contrastRatio`, `serifFont`, `FONT_FILES`), `ThemedText` `type` steps + `font="serif"`
+  + `muted` + maxFontSizeMultiplier (default 1.5 for every ThemedText), `hooks/use-theme.ts`, 7 components in
+  `components/ui/` (+ NavHeader = 8), Book details converted as the reference screen; then Profile, Home, Explore,
+  HorizontalBookShelf, ReaderProfileCard, book-list, books-grid, CompactBookGrid, Settings, login, signup,
+  FloatingField and Onboarding (all 2026-12-11, uncommitted at the time). Onboarding now uses one accent
+  (AccentPalette[1], same as the auth screens) instead of a colour per step. Admin screens and small shared
+  components are not converted yet. Remaining screens tracked in MOBILE-DESIGN.md → Migration status. Light `background` is now 6-digit, so
+  `mixHex(theme.background, …)` tints (settings header, profile, auth circles) now actually apply in light
+  mode. `secondary`/`error` light values darkened (they alias textMuted/destructive). Literata via
+  `@expo-google-fonts/literata` 0.4.3 (Greek incl. tonos verified with fontkit). Not visually checked by
+  Claude (no emulator, app needs a login) — owner checks on phone.
+- **Original proposal:** Claude Doc "Selida style system proposal"
+  https://claude.ai/artifact/JwsfjSZcHHPstpkisXgAm6 — extend theme.ts (no renames), semantic colors incl.
+  `primaryStrong` #378544 for white-text buttons, 9-step ThemedText type scale, spacing adds 2/12/20/40 +
+  `screen` 20, radius adds 4/12/28 and retires `pill`, 3 boxShadow elevation tokens, 7 components in
+  `components/ui/` (Button, IconButton, Card, Chip, SectionHeader, ListRow, EmptyState). Risks offered: one
+  accent per screen, all controls as pills, serif book titles. Rollout: tokens → components → Book details as
+  reference → user screens one per commit → admin → clean-up. After approval write `MOBILE-DESIGN.md`.
+
+### Icons: clay set (2026-12-15, replaced the Fluent 3D emoji)
+`assets/images/icons/*.png`: 34 custom "clay" icons generated with Higgsfield for Selida (owner
+picked the style 2026-12-15), kebab-case names, 128 px transparent (~650 KB) resized with `sips -Z 128`
+from the 512 px exports. Source originals (1024 px, plus light/dark contact sheets) are in the
+Higgsfield zip, not in the repo. Mapped in `constants/icons3d.ts` (`Icons3D`, `GENRE_ICONS_3D`; keys
+unchanged, file renames: ballot→ballot-box, performingArts→theater-masks, soccer→soccer-ball,
+thinking→thinking-face). Used on Explore genre tiles (34 px), Home/Profile shelf headers via
+`SectionHeader image` (24 px), Profile counts (26 px), Book details genre chip (26 px).
+No Fluent emoji left: the clay checkmark (`check.png`, Profile "finished") was added the same day
+and `assets/emoji3d/` removed. All 34 Fluent PNGs were moved to `_removed-2026-12-15/emoji3d-fluent/`
+(untracked, safe to delete once the owner is happy).
+**Brightened (2026-12-15 evening):** owner found the clay icons "a bit dark, even though they are
+coloured"; all 34 in `assets/images/icons/` were replaced by a lifted version of the same art
+(shadows lifted, slight saturation boost; no regeneration, same file names). Pre-lift files in
+`_removed-2026-12-15/clay-icons-v1-before-lift/`. Reader-type mascots (`reader-types/`) untouched.
+**Icon updates (2026-12-16):** `check.png` is now a plain green tick with no badge (owner: no icons
+with a background); `open-book.png` replaced by `closed-book.png`, key `Icons3D.openBook` renamed
+`Icons3D.closedBook` (Profile "reading" count/shelf + long-press "Move to reading", Home
+"because you read" shelf). Check = Profile "finished" count/shelf + long-press "Mark finished".
+Old files in `_removed-2026-12-16/`. Settings: `SETTINGS_ICONS_3D` (icons3d.ts, folder
+`assets/images/icons/settings/`) — display name, email, country, language, appearance, sign out
+show a bare 28 pt clay icon in a 34 pt slot (`IconSquare image`, no tinted tile). Admin rows keep
+the tinted square + Ionicon. `delete.png` is shipped in the folder but unused: Delete account is a
+deliberately quiet underlined text link with no icon.
+**Light clay redo (2026-12-16 afternoon):** owner found the set "a bit childish"; after style rounds
+they picked a grown-up "light clay" look (true-to-life proportions, no faces, simple shapes in the logo
+colours, soft finger-pressed edges, faint texture). All 38 icons in `assets/images/icons/` and the 7 in
+`settings/` regenerated with the SAME file names (no code change needed). Faces replaced by objects,
+so some names are historical: `teddy-bear.png` = kite, `thinking-face.png` = Greek oil lamp,
+`eyes.png` = reading glasses, `ghost.png` = lantern, `collision.png` = speech bubble + burst,
+`writing-hand.png` = fountain pen. 13 new book-type icons in `assets/images/icons/book-types/`,
+exported as `BOOK_TYPE_ICONS_3D` (icons3d.ts), not used on any screen yet (planned: small icon +
+subject label on the Home Recommended card, mapping subject -> category -> genre to ~40 book types).
+Previous files in `_removed-2026-12-16/clay-icons-v1/`. Reader-type mascots untouched.
+Profile "Reading" (count/shelf + long-press "Move to reading") now uses `Icons3D.books` (the literature icon, blue book); `closed-book-blue.png` is unused.
+**Book type on Home Recommended card (2026-12-16):** `constants/book-types.ts` `getBookType(book)` maps a book to one of ~40 types (regex rules on `subcategories`, then `categories`; first match wins, specific kinds before novel/children's), each with a clay icon and en/el label. `FeaturedBookRow` shows an 18 pt icon + muted caption label above the description (description drops to 3 lines when shown). No match (e.g. only "Γενικά βιβλία", ~6%) = nothing shown. No extra queries: uses fields already on the Book.
+**Clay flags (2026-12-16):** 32 clay flag tiles in `assets/images/flags/<code>.png` (96 px), `constants/flag-images.ts` `FLAG_IMAGES` keyed by ISO code. Country picker (30 pt), Settings Country row (20 pt beside the name) and signup country field (26 pt) show the image; emoji `Country.flag` stays as fallback for codes without an image. Settings language segmented control (English / Ελληνικά) also shows the GB / GR clay tiles at 18 pt via a new `SegmentOption.image` field (emoji kept as fallback).
+**"See all" = muted chevron (2026-12-15):** `SectionHeader` shows no "See all" text; with
+`actionLabel` + `onAction` it renders Ionicons `chevron-forward`, 20 pt, `colors.textMuted`, at the right
+end of the row, hitSlop 12 (44 pt target), role button, label = `t('seeAll')`. Shelf icons stay beside
+the titles. Tried first the same day and rejected by the owner: a green clay arrow button ("too much"),
+then a white one with a green arrow (wanted something subtler) — both in `_removed-2026-12-15/arrow-*/`.
+Affects Home (Recommendations, Trending) and Profile (3 shelves); row is `alignItems: 'center'`.
+History: 3dicons.co (CC0) tried first — "too dark"; then Fluent emoji (2026-12-11); avoid dark/white icons.
+
+### Profile Mobbin pass (2026-12-11)
+Tinted blue hero ("Your library" title) replaced by an identity header: 56 dp initial avatar in
+AccentPalette[1] + display name (title1) + "Your library" subhead + settings icon (Cosmos, Shelf,
+Beli). Counts card kept but each count shows its list's icon (clay set since 2026-12-15) (📖 reading, ❤️ wishlist,
+✅ check = finished) instead of tab-colour Ionicons; the three shelf headers use the same emoji via
+`SectionHeader image`. Loading spinner → `ShelvesSkeleton` (2 grey shelves, pulse). ReaderProfileCard,
+shelves, long-press status sheet unchanged.
+
+### Notion-style outline cards + expandable reader card (2026-12-11)
+New `Elevation[scheme].outline` (light: 1 px #E6EDE6 border + 0/1/2 shadow at 4%; dark = card).
+`Card` now defaults to `outline` (was `card`), so every Card in the app got the thin border. Also
+switched: Explore genre tiles + search field (idle), Home featured card, Profile counts card. Book
+covers keep `card` (shadow) — a border would frame the cover. ReaderProfileCard is collapsed by
+default (eyebrow + chevron, icon, title, 1-line tagline); tap expands (LayoutAnimation) to full
+tagline, moods, genre/theme mix and the "from picks" note.
+
+### Tab bar selection (2026-12-11)
+Floating pill bar kept. Selected tab = neutral 56×44 capsule (island min width 190 → ~63 per slot) (`mixHex(surface, text, .07 light /
+.14 dark)`) + filled glyph in `theme.text`; the per-tab accent circle (blue/purple/green) is gone.
+Bar got a 1 px `theme.border` edge and a softer shadow (0.1). Refs: Goodreads, Notion, Hypelist.
+
+### Book details Mobbin pass (2026-12-11)
+Owner approved: (1) stats row — rating (★ avg, only ≥ MIN_RATINGS_TO_SHOW) · pages · year, language
+fills in if <3 stats — replaces the rating line + grey badges (Deepstash, Fable); (4) bottom shelves
+"More from <author>" (`fetchShelfPage('author', authors[0], 0, 12, id)`) and "You may also like"
+(first subcategory else primary genre, excluding same author), each opens another /book-details;
+(5) primary genre's Fluent emoji before the genre chips. Owner REJECTED "collapse description +
+drop card boxes" (keep About/Mood cards). The status button (Save → Start reading → Mark finished →
+Remove) is still the old one; owner wants other ideas for changing lists — options proposed
+2026-12-11: save-sheet with list rows + checkmark (Etsy, Google Maps, Infatuation, AllTrails);
+one-tap save + "Saved to Wishlist · Change" (Instagram, Etsy); inline 3-list segmented control.
+
+## Flat surfaces, no container borders (2026-12-15)
+Owner-approved: light bg + cards are pure white, so containers carry no border. `Elevation.outline` = `{}`
+(light + dark); `Card` header divider removed; borders removed from settings group, Home featured cards (+skeleton),
+profile counts, error-boundary icon, catalog-ingestion cursor card. Borders kept only on controls: inputs, search
+fields, chips, Explore genre tiles, reader type card, profile long-press menu rows, floating tab bar, dialogs,
+admin tappable rows, triage deck card. Dark mode: surface (#2C2820) vs background (#1F1C18) separates cards unaided.
+
+### 2026-12-16 icon trim (uncommitted)
+- Home: clay icon beside shelf title only on Recommended (sparkles) and Trending (fire); `icon` is optional on PagedShelfSection, SHELF_ICONS holds just those two. Other shelves and Recently viewed have plain titles.
+- Profile: shelf section headers (Reading / Wishlist / Finished) have no icon; the clay icons stay in the stats row and the move-to sheet.
+- Explore: genre tiles show the clay icon on the left, label on the right (thin-border tiles unchanged).
+
+### 2026-12-16 UI tweaks (uncommitted)
+- Home: greeting = 46pt clay weather icon (sun <12h, sun-cloud <17h, moon) on the left, beside a two-line block: muted title3 'Good morning,' over the first name in title1. Header scrolls with the page under the top fade (tried a fixed header 2026-12-16; owner preferred scrolling) (`getGreeting()` in app/(tabs)/index.tsx). Owner disliked icon+greeting+name on one line.
+- Profile: Reading shelf + 'move to reading' use Icons3D.closedBookBlue (blue clay book) so the 3 status icons are blue/pink/green; coral closedBook stays elsewhere.
+- Profile: "Your reader type" eyebrow in reader-profile-card uses theme.text (was a blue accent mix).
+- Settings: no purple header tint (plain background); language/appearance SegmentedControl uses a neutral grey track and grey selected pill with theme.text, in both schemes.
+- Home shelf-title clay icons (Recommended sparkles, Trending fire) removed as an experiment 2026-12-16; restore by adding icon="recommended" / icon="trending" back on those PagedShelfSection calls (SHELF_ICONS map kept).
+
+### 2026-12-16 typography + copy pass (uncommitted)
+Guided by jakubkrehel/skills (better-typography, better-writing), adapted to RN. Locales: sentence case
+for section titles/actions in EN and EL ("Trending now", "Η λίστα μου"), `…` not `...`, curly quotes in EN
+and «» in EL, no "Please"/formal "εισάγετε", profile actions reuse book-details verbs ("Start reading",
+"Mark as finished"). New keys `feedback*`, `countryPickerTitle`, `countrySearchPlaceholder`: the feedback
+modal and country picker were hardcoded English. "Unknown title/author" fallbacks now go through t().
+Uppercase labels in settings sections, book-details tag rows and FloatingField use `caps()` instead of
+`textTransform: 'uppercase'` (keeps Greek capitals without tonos). Wrapping footnote/caption text got
+lineHeight ≥1.4 (home featured description, profile empty hint).
+Round 2 (same day): EN Log in/Log out; "Finished" everywhere, EL «Ολοκληρωμένα». Typography: display/title1
+weight 800 -> 700 (Open Runde has no 800, so Android already drew Bold; iOS now matches). New `Overline`
+(theme.ts: 700, letterSpacing 0.6) used for every small uppercase label (settings sections, book-details tags,
+FloatingField, onboarding eyebrows/step label/recap, reader card). legal-notice 11.5 -> 12; rating-prompt on the scale.
+Round 3 (same day): ThemedText `muted` + subhead/footnote/caption defaults to weight 400 (calmer secondary text).
+display/title1 lineHeight 43/35. Feedback modal + country picker on ThemedText; feedback shows an error on failure.
+Countries have Greek names (countryName(c, lang)) in picker, signup and settings.
+
+### Book details redesign (2026-12-16, uncommitted)
+Owner disliked the tinted hero, the per-book accent and the chips. Now one white page (theme.background), no
+accent colour, no Card/Chip. Order: plain grey close button; cover; serif title; author; book-type line
+(getBookType 18pt clay icon + caption, like the Home Recommended card; falls back to the primary genre icon/name);
+stats row (rating/pages/year/language, hairline dividers); three status tiles (Wishlist/Reading/Finished with clay
+heart/books/check, thin border, selected = primary border + bold label, others dimmed) replacing the single
+next-step button: any tile calls setListStatus directly, so a finished book can now move back to Reading/Wishlist;
+"Remove from list" ghost link under the tiles whenever saved; your-rating stars for finished books. Flat sections
+(SectionHeader + clay icon, 32pt gap): About (closedBook), Mood & themes (sunCloud; tags as "a · b · c" text under
+Overline labels, grey ribbon/location Ionicons), Details (eyes; label/value rows with hairlines: Genre, Subjects,
+Publisher, Language if not in stats, ISBN selectable). Publisher moved from hero to Details. Shelves unchanged.
+New locale keys: bookDetails, bookGenre, bookSubjects, bookPublisher.
+Round 2 (same day): Mood & themes moved back ABOVE About. Status tiles replaced by a split button: main part
+= next step (Save to wishlist → Start reading → Mark as finished, primaryStrong fill, light haptic), chevron
+part opens a bottom sheet (same look as the Profile long-press menu: ListRow with clay heart/books/check, check
+on the current list, "Remove from list" row, Cancel). A finished book shows an outlined "Change list" pill
+instead. A footnote line with the 18pt clay icon above the button says where the book is ("In your wishlist",
+"Reading now", "You've finished this book"). New keys bookChangeList, bookInWishlist, bookInReading, bookInFinished.
+Novel book type now uses its own clay icon BOOK_TYPE_ICONS_3D.novel (open purple book, yellow ribbon,
+assets/images/icons/book-types/novel.png); books.png stays for Reading. GENRE_ICONS_3D.literature still books.png.
+Round 3: split button softened (owner: solid green too strong): fill mixHex(surface, primary, .16 light / .24 dark), text primaryDark (light) / primaryLight (dark). Owner OK with drifting away from emoji-like icons toward more creative sculptural clay objects.
+Round 4: section icons now BOOK_DETAILS_ICONS_3D (assets/images/icons/book-details/: mood-jar, door-book, library-card); Novel icon = open book becoming a winding road (old open purple book in _removed-2026-12-16/book-types-novel-v1/).

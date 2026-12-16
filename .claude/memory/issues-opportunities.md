@@ -292,6 +292,12 @@ couldn't. Four gaps, all now closed (`sql/migration_16_app_events.sql` + `servic
   service_role key, which this tool doesn't have. Harmless (no real data attached); remove via
   Dashboard → Authentication → Users whenever convenient, alongside the earlier leftover pair.
 
+### 0o. Expo web dev server crashes on any web request (found 2026-12-11)
+`app.json` web.output='static' makes Metro server-render routes in Node; Supabase auth's
+AsyncStorage touches `window` → `ReferenceError: window is not defined` and the whole dev server
+exits (also kills the Expo Go session). Workaround for captures: temporarily set output 'single'.
+Real fix: give the Supabase client a storage that is SSR-safe on web (guard `typeof window`).
+
 ### 0n. Same books on several Home shelves (found 2026-11-05)
 - Since migration 42 personalises Trending, it can repeat Recommended's top books (Test User 1:
   Vonnegut on both). Options: pass Recommended's first page as excludes to Trending/New, or a
@@ -541,6 +547,20 @@ couldn't. Four gaps, all now closed (`sql/migration_16_app_events.sql` + `servic
 
 ## UX / Quality of Life Improvements
 
+### Clay icon set: missing checkmark (2026-12-15) — FIXED (2026-12-15, clay check.png added; assets/emoji3d removed)
+The new clay icons (`assets/images/icons`, see project-state "Icons: clay set") replaced the Fluent
+emoji everywhere except `Icons3D.check` (Profile "finished" count + shelf), which still uses the
+Fluent `assets/emoji3d/check.png` — one mismatched style. Fix: generate a clay checkmark in the same
+Higgsfield style, drop it in `assets/images/icons/check.png`, repoint, delete `assets/emoji3d/` and
+`_removed-2026-12-15/`.
+
+### Reader-type mascots are mapped in code, not the DB (2026-12-15)
+`constants/reader-type-icons.ts` hard-codes 25 genre + 18 mood mascots. Adding a row to
+`reader_archetypes`/`reader_mood_nouns` in the dashboard gives no mascot (falls back to the genre
+clay icon) until a PNG + map entry ship in an app release. `sql/migration_49_reader_type_icon_images.sql`
+(optional, NOT run) adds an `icon_image` key column as a first step if icons should become
+DB-driven; the app would still need to read it.
+
 ### Book cover fallback
 - No fallback image shown when coverUrl is missing or fails to load
 - Should show a placeholder (colored box with first letter of title)
@@ -586,3 +606,30 @@ couldn't. Four gaps, all now closed (`sql/migration_16_app_events.sql` + `servic
 - (2026-10-31) FOLLOW-UP ~2026-11-14: use book tags in recommendations. Not used yet — get_recommendations still scores genres, subject headings, authors, popularity. Wait until most synced books are tagged (~1,000/day; ~16k backlog on 2026-10-31). Plan: per-user tag profile from readingList books (completed > reading > wishlist, implied tags half), overlap bonus on candidates (theme + mood strongest, setting less, experience least; untagged books neutral, no penalty), tag-based reason line ("dark, reflective books about memory"), start with a small weight and check with test accounts. Database-only change, no app release needed.
 
 - (2026-11-01) Database read-only incident during the search_latin backfill (project is on Pro, so not the 500 MB free quota — likely disk/WAL growth outpacing autoscaling). Housekeeping options, not urgent: VACUUM FULL books/book_genres at a quiet hour (locks the table ~1–2 min), drop the old `books_search_text_trgm` index (45 MB) once search_latin is complete, review `book_categories` (51 MB, legacy). Check Dashboard → Database → disk usage before any future bulk update.
+
+### 0o. UI drift + accessibility gaps (audit 2026-12-11) — IN PROGRESS (all user-facing screens converted 2026-12-11; admin screens + small components left)
+Raw font sizes/spacing/radii/shadows across screens, five button shapes, no shared controls, low-contrast
+muted text / error / white-on-green, no a11y roles on most tappables, no font-scale bounds. Fix plan is the
+style system proposal (see project-state.md → "UI skills + style system"). Approved 2026-12-11; migrate screen by screen per MOBILE-DESIGN.md → Migration status.
+
+### Icons on coloured circles/tiles elsewhere (noted 2026-12-15, not changed)
+Owner dislikes icons inside a coloured circle/badge (Profile cleaned up 2026-12-15). Same pattern
+still on: Settings rows (tinted icon squares, settings.tsx ~L76), Onboarding `iconBadge`,
+`app-dialog.tsx` iconCircle, `error-boundary.tsx` iconCircle, `IconButton` default `tinted`
+variant (e.g. book-details/nav-header back buttons), mood `Chip`s (tinted pills, text only).
+- 2026-12-15: container borders removed app-wide (flat white cards); see project-state 'Flat surfaces'. Don't re-add borders to cards; only controls get one.
+
+### Typography/copy follow-ups (audit 2026-12-16, not changed)
+- 2026-12-16: book-details no longer uses Chip/Card or a per-book accent tint (genre/subject chips -> Details rows, tag chips -> plain text). Chip/Card still used by onboarding and reader-profile-card.
+- FIXED 2026-12-16: EN now Log in / Log out everywhere.
+- FIXED 2026-12-16: EN "Finished" everywhere; EL "Ολοκληρωμένα/Ολοκληρωμένο" (owner finds «Τελειωμένα» silly).
+- FIXED 2026-12-16: countries.ts has nameEl + countryName(); picker search matches both, accent-insensitive.
+- FIXED 2026-12-16: feedback modal shows feedbackFailed under the input.
+- FIXED 2026-12-16: EL homePopularIn is «Δημοφιλή στην κατηγορία «X»».
+- No tabular numbers on stats that change (reader card pages/time, onboarding counts); add fontVariant ['tabular-nums'] if they animate/update live.
+- Admin screens (catalog-ingestion, tags-admin) use 10–11px text and px letterSpacing; below the 12px floor.
+- components/page-header.tsx is unused.
+- `bookStatusNotSaved` unused; its EL text "Δεν αποθηκεύτηκε" reads like a failure if it's ever used.
+- FIXED 2026-12-16: muted subhead/footnote/caption default to 400 in ThemedText (explicit fontWeight still wins).
+- PARTLY FIXED 2026-12-16: feedback modal + country picker headers are ThemedText title2. app-dialog and rating-prompt titles still 20pt raw; country rows still raw <Text>.
+- 2026-12-16: display/title1 line heights raised to ~1.25 (43/35) for accent headroom; still not checked on a device.
