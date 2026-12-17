@@ -5,11 +5,15 @@ import ErrorBoundary from '@/components/error-boundary';
 import SplashOverlay from '@/components/splash-overlay';
 import { logEvent, logScreenView } from '@/services/analytics';
 import { loadThemePreference } from '@/services/theme-preference';
+import { emit } from '@/services/mascot/events';
+import { touched } from '@/services/mascot/scheduler';
+import { loadFriendsLevel } from '@/services/mascot/settings';
+import { MascotOverlay } from '@/components/mascot/mascot-overlay';
 import '@/services/i18n';
 import { Stack, usePathname, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
-import { AppState, Platform, type AppStateStatus } from 'react-native';
+import { AppState, Platform, View, type AppStateStatus } from 'react-native';
 import 'react-native-reanimated';
 import { SessionProvider, useSession } from './ctx';
 
@@ -45,13 +49,18 @@ function Root() {
     let lastActiveAt = Date.now();
 
     logEvent('app_open', 'cold_launch');
+    emit('app.opened', { cold: true });
 
+    let wasBackground = false;
     const handleChange = (next: AppStateStatus) => {
       if (next === 'active') {
+        if (wasBackground) emit('app.opened', { cold: false });
+        wasBackground = false;
         if (Date.now() - lastActiveAt >= SESSION_GAP_MS) {
           logEvent('app_open', 'resume');
         }
       } else {
+        if (next === 'background') wasBackground = true;
         // Stamp on the way out, so the gap measures time spent away.
         lastActiveAt = Date.now();
       }
@@ -65,6 +74,7 @@ function Root() {
   // identical to a tab nobody taps a book in.
   useEffect(() => {
     if (pathname) logScreenView(pathname);
+    if (pathname) emit('screen.focused', { screen: pathname });
   }, [pathname]);
 
   // Fonts are already loaded by the time Root mounts (see RootLayout below),
@@ -121,7 +131,8 @@ function Root() {
   }, [session, isLoading, user, segments, router]);
 
   return (
-    <>
+    // Watches touches (never claims them) so the friends know when the user is idle.
+    <View style={{ flex: 1 }} onStartShouldSetResponderCapture={() => { touched(); return false; }}>
       <Stack>
       <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -204,10 +215,12 @@ function Root() {
         }}
       />
       </Stack>
+      {/* Friends' global front layer: never takes touches. */}
+      <MascotOverlay screen={pathname ?? '/'} />
       {!overlayHidden && (
         <SplashOverlay ready={!isLoading} onHidden={() => setOverlayHidden(true)} />
       )}
-    </>
+    </View>
   );
 }
 
@@ -218,7 +231,7 @@ export default function RootLayout() {
   // never flashes the wrong theme.
   const [themeReady, setThemeReady] = useState(false);
   useEffect(() => {
-    void loadThemePreference().finally(() => setThemeReady(true));
+    void Promise.all([loadThemePreference(), loadFriendsLevel()]).finally(() => setThemeReady(true));
   }, []);
 
   // Keep rendering null (behind the splash screen) until fonts are ready.

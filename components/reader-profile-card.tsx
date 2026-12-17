@@ -2,14 +2,11 @@ import { ThemedText } from '@/components/themed-text';
 import { caps } from '@/constants/text';
 import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
-import { GENRE_ICONS_3D, Icons3D } from '@/constants/icons3d';
-import { readerTypeIcon } from '@/constants/reader-type-icons';
 import { AccentPalette, BorderRadius, Colors, Spacing, mixHex, Overline } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { logError } from '@/services/errorLog';
 import { ReaderProfile, fetchReaderProfile } from '@/services/reader-profile';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LayoutAnimation, Pressable, View } from 'react-native';
@@ -51,8 +48,6 @@ export default function ReaderProfileCard({ refreshKey }: Props) {
         const type = rt ? {
             title: `${isGreek ? rt.noun_el : rt.noun_en} ${isGreek ? rt.of_el : rt.of_en}`,
             tagline: isGreek ? rt.tagline_el : rt.tagline_en,
-            // The type's clay mascot (mood's, else genre's); else the genre's clay icon, else books.
-            image: readerTypeIcon(rt) ?? GENRE_ICONS_3D[rt.genre] ?? Icons3D.books,
         } : null;
         const moods = (profile.moods ?? []).map(m => isGreek ? m.label_el : m.label_en);
 
@@ -111,9 +106,7 @@ export default function ReaderProfileCard({ refreshKey }: Props) {
 
                 {view.type ? (
                     <>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.smd, marginTop: Spacing.smd }}>
-                            {/* Bare clay mascot, no coloured circle behind it; 52pt so the detail reads. */}
-                            <Image source={view.type.image} style={{ width: 52, height: 52 }} contentFit="contain" accessible={false} />
+                        <View style={{ marginTop: Spacing.smd }}>
                             <View style={{ flex: 1, gap: Spacing.xxs }}>
                                 <ThemedText type="title2">
                                     {view.type.title}

@@ -3,7 +3,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
 
 type Props = {
@@ -18,12 +18,14 @@ type Props = {
   onAction?: () => void;
   /** `title3` (default) for shelves; `title2` for a screen's main sections. */
   size?: 'title2' | 'title3';
+  /** Something small shown before the action (e.g. a friend in test mode). */
+  accessory?: ReactNode;
   style?: StyleProp<ViewStyle>;
 };
 
 /** Title row above a shelf or list: `title3`/`title2`, optional subtitle and a trailing chevron
  *  button (the "See all" action). */
-export function SectionHeader({ title, subtitle, icon, iconColor, image, actionLabel, onAction, size = 'title3', style }: Props) {
+export function SectionHeader({ title, subtitle, icon, iconColor, image, actionLabel, onAction, size = 'title3', accessory, style }: Props) {
   const { colors } = useTheme();
   return (
     <View style={[styles.row, style]}>
@@ -40,6 +42,7 @@ export function SectionHeader({ title, subtitle, icon, iconColor, image, actionL
           </ThemedText>
         ) : null}
       </View>
+      {accessory}
       {actionLabel && onAction ? (
         <Pressable onPress={onAction} hitSlop={12} accessibilityRole="button" accessibilityLabel={actionLabel}>
           {({ pressed }) => <Ionicons name="chevron-forward" size={20} color={colors.textMuted} style={{ opacity: pressed ? 0.5 : 1 }} />}

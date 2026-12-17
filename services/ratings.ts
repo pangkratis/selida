@@ -1,3 +1,4 @@
+import { emit } from '@/services/mascot/events';
 import { useEffect, useSyncExternalStore } from 'react';
 import { logError } from './errorLog';
 import { supabase } from './supabaseConfig';
@@ -24,6 +25,7 @@ export async function setMyRating(userId: string, bookId: string, rating: number
         .eq('bookId', bookId);
     if (error) throw error;
     clearShelfRatingCache();
+    emit('book.rated', { bookId, rating });
 }
 
 /* ── Shelf ratings: batched, cached ───────────────────────────────────────── */

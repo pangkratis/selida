@@ -1,3 +1,4 @@
+import { emit, emitListChange } from '@/services/mascot/events';
 import RatingPrompt from '@/components/rating-prompt';
 import StarRating, { STAR_COLOR } from '@/components/star-rating';
 import { ThemedText } from '@/components/themed-text';
@@ -22,8 +23,7 @@ import * as Haptics from 'expo-haptics';
 import Reanimated, { FadeIn, ReduceMotion, SlideInDown, useReducedMotion } from 'react-native-reanimated';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { StatusReward, type RewardKind } from '@/components/status-reward';
-import { SquarePeek } from '@/components/mascot-clip';
-import { FriendGuide } from '@/components/friend-guide';
+import { MascotSlot } from '@/components/mascot/mascot-slot';
 import { retireNudge } from '@/services/nudges';
 import { Duration, EASE_OUT, EASE_SHEET, RewardDuration } from '@/constants/motion';
 import { Image } from 'expo-image';
@@ -83,6 +83,9 @@ export default function BookDetailsScreen() {
     useEffect(() => {
         if (user?.uid && book?.id) void loadRating(book.id);
     }, [user?.uid, book?.id]);
+    useEffect(() => {
+        if (book?.id) emit('book.opened', { bookId: book.id });
+    }, [book?.id]);
 
     const saveRating = async (value: number | null) => {
         if (!user?.uid || !book?.id) return;
@@ -222,6 +225,7 @@ export default function BookDetailsScreen() {
                 if (error) throw error;
             }
             setStatus(next);
+            emitListChange(book.id, status, next);
             // Reward + haptic in the same frame: a light tap for wishlist/reading, a success
             // notification for finishing. The rating prompt waits until the reward has played.
             setReward(r => ({ kind: next, key: r.key + 1 }));
@@ -250,6 +254,7 @@ export default function BookDetailsScreen() {
     const removeFromList = async () => {
         if (!user?.uid || !book?.id) return;
         await removeFromReadingList(user.uid, book.id);
+        if (status === 'wishlist') emit('wishlist.updated', { bookId: book.id, added: false });
         setStatus(null);
         void logUserActivity(user.uid, book.id, 'remove_from_list', 'book_details');
     };
@@ -440,22 +445,27 @@ export default function BookDetailsScreen() {
                         <View style={styles.splitRow}>
                             {/* Drawn first so the button covers its bottom edge; never takes touches. */}
                             {peekFriend !== 'off' && (
-                                <SquarePeek
+                                <MascotSlot
+                                    id="book.cta"
+                                    role="peek"
+                                    friend="square"
                                     size={PEEK_SIZE}
                                     delay={700}
                                     interactive={false}
                                     away={peekFriend === 'leaving'}
+                                    leaveOn="book.saved"
                                     onGone={() => setPeekFriend('off')}
                                     style={styles.peekFriend}
                                 />
                             )}
                             {finishNudge && status === 'reading' && book && (
-                                <FriendGuide
+                                <MascotSlot
+                                    id="book.finish"
+                                    role="nudge"
                                     friend="tall"
                                     toward="left"
                                     height={56}
-                                    nudgeKey={`finish-${book.id}`}
-                                    maxTimes={2}
+                                    nudge={{ key: `finish-${book.id}`, maxTimes: 2 }}
                                     whenSpent="hide"
                                     delay={900}
                                     style={styles.finishNudge}
@@ -502,12 +512,13 @@ export default function BookDetailsScreen() {
                                 <StarRating value={rating?.mine ?? 0} size={26} gap={8} onChange={v => void saveRating(v)}
                                     emptyColor={mixHex(theme.surface, theme.textMuted, 0.45)} />
                                 {rateNudge !== 'off' && book && (
-                                    <FriendGuide
+                                    <MascotSlot
+                                        id="book.stars"
+                                        role="nudge"
                                         friend="triangle"
                                         toward="left"
                                         height={58}
-                                        nudgeKey={`rate-${book.id}`}
-                                        maxTimes={RATE_NUDGE_TIMES}
+                                        nudge={{ key: `rate-${book.id}`, maxTimes: RATE_NUDGE_TIMES }}
                                         whenSpent="hide"
                                         done={rateNudge === 'done'}
                                         style={styles.rateNudge}

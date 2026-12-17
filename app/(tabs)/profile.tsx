@@ -1,3 +1,5 @@
+import { FriendSpot } from '@/components/mascot/friend-spot';
+import { emit, emitListChange } from '@/services/mascot/events';
 import { useSession } from '@/app/ctx';
 import { ThemedText } from '@/components/themed-text';
 import { useTranslation } from 'react-i18next';
@@ -17,7 +19,7 @@ import { logUserActivity } from '@/services/userActivity';
 import FeedbackButton from '@/components/feedback-button';
 import RatingPrompt from '@/components/rating-prompt';
 import ReaderProfileCard from '@/components/reader-profile-card';
-import { FriendGuide } from '@/components/friend-guide';
+import { MascotSlot } from '@/components/mascot/mascot-slot';
 import { ShelfFriends } from '@/constants/mascots';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -250,6 +252,7 @@ export default function ProfileScreen() {
                 const { error } = await supabase.from('readingList').delete().eq('userId', user.uid).eq('bookId', bookId);
                 if (error) throw error;
                 logUserActivity(user.uid, bookId, 'remove_from_list', 'profile');
+                if (menuItem.status === 'wishlist') emit('wishlist.updated', { bookId, added: false });
             } else {
                 const { error } = await supabase.from('readingList').update({ status: newStatus }).eq('userId', user.uid).eq('bookId', bookId);
                 if (error) throw error;
@@ -257,6 +260,7 @@ export default function ProfileScreen() {
                     : newStatus === 'completed' ? 'mark_completed'
                     : 'add_to_wishlist';
                 logUserActivity(user.uid, bookId, action, 'profile');
+                emitListChange(bookId, menuItem.status, newStatus);
                 if (newStatus === 'completed') {
                     // The list may not have refreshed yet, so count this book in by hand.
                     const finished = finishedBooks.filter(b => (b.bookId || (b as any).id) !== bookId).length + 1;
@@ -280,11 +284,10 @@ export default function ProfileScreen() {
 
     /* ── Render ─────────────────────────────────────────────────── */
 
-    // Each list has one small 3D emoji (same set as Home/Explore): the page's colour details.
     const shelves = [
-        { key: 'reading' as ShelfKey, title: t('profileCurrentlyReading'), label: t('profileReading'), emoji: Icons3D.books, type: 'user-reading', status: 'reading' as const, items: readingBooks, empty: t('profileNoReadingHint') },
-        { key: 'wishlist' as ShelfKey, title: t('profileYourWishlist'), label: t('profileWishlist'), emoji: Icons3D.heart, type: 'user-wishlist', status: 'wishlist' as const, items: wishlistBooks, empty: t('profileNoWishlistHint') },
-        { key: 'finished' as ShelfKey, title: t('profileCompletedBooks'), label: t('profileFinished'), emoji: Icons3D.check, type: 'user-completed', status: 'completed' as const, items: finishedBooks, empty: t('profileNoFinishedHint') },
+        { key: 'reading' as ShelfKey, title: t('profileCurrentlyReading'), label: t('profileReading'), type: 'user-reading', status: 'reading' as const, items: readingBooks, empty: t('profileNoReadingHint') },
+        { key: 'wishlist' as ShelfKey, title: t('profileYourWishlist'), label: t('profileWishlist'), type: 'user-wishlist', status: 'wishlist' as const, items: wishlistBooks, empty: t('profileNoWishlistHint') },
+        { key: 'finished' as ShelfKey, title: t('profileCompletedBooks'), label: t('profileFinished'), type: 'user-completed', status: 'completed' as const, items: finishedBooks, empty: t('profileNoFinishedHint') },
     ];
 
     const menuOptions = [
@@ -308,6 +311,8 @@ export default function ProfileScreen() {
                     circle was just noise). Plain background, no tinted hero. ── */}
                 <View style={{ paddingHorizontal: Spacing.screen, paddingTop: Spacing.md }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs }}>
+                        {/* Friends test mode only (constants/mascot-dev.ts): the triangle beside the name, like Home's greeting. */}
+                        <FriendSpot friend="triangle" kind="point" height={52} style={{ marginRight: Spacing.sm }} />
                         <View style={{ flex: 1, gap: Spacing.xxs }}>
                             <ThemedText type="title1" accessibilityRole="header" numberOfLines={1}>
                                 {displayName || t('profileYourLibrary')}
@@ -327,7 +332,7 @@ export default function ProfileScreen() {
                         />
                     </View>
 
-                    {/* ── Counts: three plain numbers with their list's emoji (Beli, Plex) ── */}
+                    {/* ── Counts: three plain numbers, one per list ── */}
                     <View style={[{
                         flexDirection: 'row',
                         backgroundColor: theme.surface,
@@ -343,8 +348,7 @@ export default function ProfileScreen() {
                                     accessibilityLabel={`${col.label}: ${loading ? '' : col.items.length}`}
                                     style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: Spacing.smd, paddingHorizontal: Spacing.xs, opacity: pressed ? 0.7 : 1 })}
                                 >
-                                    <Image source={col.emoji} style={{ width: 26, height: 26 }} contentFit="contain" accessible={false} />
-                                    <ThemedText type="title2" style={{ marginTop: Spacing.xs }}>
+                                    <ThemedText type="title2">
                                         {loading ? '–' : col.items.length}
                                     </ThemedText>
                                     <ThemedText type="caption" muted>
@@ -373,6 +377,9 @@ export default function ProfileScreen() {
                             >
                                 <SectionHeader
                                     title={shelf.title}
+                                    // Friends test mode only (constants/mascot-dev.ts): tall points at the Reading title, blob idles by Finished.
+                                    accessory={shelf.status === 'reading' ? <FriendSpot friend="tall" kind="point" toward="left" height={52} />
+                                        : shelf.status === 'completed' ? <FriendSpot friend="blob" kind="stroll" height={52} /> : undefined}
                                     actionLabel={t('seeAll')}
                                     onAction={() => router.push({ pathname: '/book-list', params: { title: shelf.title, type: shelf.type } })}
                                     style={{ paddingHorizontal: Spacing.screen, marginBottom: Spacing.smd }}
@@ -381,7 +388,8 @@ export default function ProfileScreen() {
                                     // Empty shelf: its friend, one calm line and a way to find a book.
                                     <View style={{ marginHorizontal: Spacing.screen, flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: theme.border }}>
                                         {/* Nudge: the shelf's friend points at "Find a book" (a few times ever, then just stands there). */}
-                                        <FriendGuide friend={ShelfFriends[shelf.status].friend} toward="right" height={72} nudgeKey={`shelf-${shelf.status}`} maxTimes={3} delay={500} />
+                                        <MascotSlot id={`profile.shelf.${shelf.status}`} role="nudge" friend={ShelfFriends[shelf.status].friend} toward="right" height={72}
+                                            nudge={{ key: `shelf-${shelf.status}`, maxTimes: 3 }} delay={500} />
                                         <View style={{ flex: 1, alignItems: 'flex-start', gap: Spacing.sm }}>
                                             <ThemedText type="subhead" muted>{shelf.empty}</ThemedText>
                                             <Button label={t('emptyFindBook')} variant="secondary" size="md" onPress={() => router.navigate('/explore')} />

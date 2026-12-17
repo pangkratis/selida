@@ -11,6 +11,9 @@ import { AccentPalette, BorderRadius, Colors, Spacing, mixHex, roundedFont, roun
 import { useTheme } from '@/hooks/use-theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { ThemePreference, setThemePreference, useThemePreference } from '@/services/theme-preference';
+import { Mascots } from '@/constants/mascots';
+import { type FriendsLevel } from '@/services/mascot/rules';
+import { setFriendsLevel, useFriendsLevel } from '@/services/mascot/settings';
 import i18n, { resolveLanguage } from '@/services/i18n';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -267,6 +270,7 @@ export default function SettingsScreen() {
     const colorScheme = useColorScheme() ?? 'light';
     const theme = Colors[colorScheme];
     const themePreference = useThemePreference();
+    const friendsLevel = useFriendsLevel();
 
 
     // Display name editing
@@ -490,6 +494,19 @@ export default function SettingsScreen() {
                             current={themePreference}
                             onSelect={value => setThemePreference(value as ThemePreference)}
                         />
+                    </StackedSetting>
+                    {/* The clay friends: how often they show up. Calm is the default. */}
+                    <StackedSetting image={Mascots.circle.welcome} label={t('settingsFriends')} divider>
+                        <SegmentedControl
+                            options={[
+                                { value: 'lively', label: t('settingsFriendsLively') },
+                                { value: 'calm', label: t('settingsFriendsCalm') },
+                                { value: 'off', label: t('settingsFriendsOff') },
+                            ]}
+                            current={friendsLevel}
+                            onSelect={value => setFriendsLevel(value as FriendsLevel)}
+                        />
+                        <ThemedText type="footnote" muted style={{ marginTop: Spacing.sm }}>{t('settingsFriendsHint')}</ThemedText>
                     </StackedSetting>
                 </Section>
 

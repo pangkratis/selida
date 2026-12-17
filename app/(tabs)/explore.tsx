@@ -1,4 +1,6 @@
-import { FriendGuide } from '@/components/friend-guide';
+import { FriendSpot } from '@/components/mascot/friend-spot';
+import { emit } from '@/services/mascot/events';
+import { MascotSlot } from '@/components/mascot/mascot-slot';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { useSession } from '@/app/ctx';
 import HorizontalBookShelf from '@/components/horizontal-book-shelf';
@@ -115,6 +117,7 @@ export default function ExploreScreen() {
   }, [user?.uid]);
 
   useFocusEffect(useCallback(() => { loadRecentlyViewed(); }, [loadRecentlyViewed]));
+  useFocusEffect(useCallback(() => { emit('explore.opened', {}); }, []));
 
   const saveAndNavigate = (q: string) => {
     const trimmed = q.trim();
@@ -158,8 +161,11 @@ export default function ExploreScreen() {
           <View>
           {/* Nudge: the first couple of visits, the blue square stands on the field's right end
               and points at it; it fades as soon as the field is used. */}
-          <FriendGuide friend="square" toward="left" height={52} nudgeKey="explore-search" maxTimes={2}
+          <MascotSlot id="explore.search" role="nudge" friend="square" toward="left" height={52} nudge={{ key: 'explore-search', maxTimes: 2 }}
             whenSpent="hide" delay={700} done={active} style={styles.searchNudge} />
+          {/* Friends test mode only (constants/mascot-dev.ts): the square peeks over the field's
+              top edge (drawn before the field, so the field covers its cut). */}
+          <FriendSpot friend="square" kind="peek" height={52} style={styles.testPeek} />
           <Pressable
             style={[
               styles.searchCard,
@@ -348,6 +354,7 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.full,
     borderWidth: 1.5,
   },
+  testPeek: { position: 'absolute', right: Spacing.lg, bottom: 56 - 1 },
   searchNudge: { position: 'absolute', right: Spacing.lg, bottom: 56 - 3, zIndex: 1 },
   searchInput: {
     flex: 1,

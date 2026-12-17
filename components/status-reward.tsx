@@ -3,7 +3,8 @@ import { Mascots, ShelfFriends } from '@/constants/mascots';
 import { EASE_IN_OUT, EASE_OUT } from '@/constants/motion';
 import { AccentPalette } from '@/constants/theme';
 import { Image } from 'expo-image';
-import { useEffect } from 'react';
+import { allowReaction } from '@/services/mascot/scheduler';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   ReduceMotion,
@@ -50,11 +51,14 @@ export function StatusReward({ kind, playKey }: { kind: RewardKind | null; playK
   const fOpacity = useSharedValue(0);
   const fY = useSharedValue(0);
   const fScale = useSharedValue(1);
+  // The friend is an automatic reaction: the scheduler's reaction budget (and the Friends setting) decides.
+  const [friendOn, setFriendOn] = useState(false);
 
   useEffect(() => {
     if (!kind || playKey === 0) return;
     burst.set(0);
-    const friend = kind !== 'completed';
+    const friend = kind !== 'completed' && allowReaction();
+    setFriendOn(friend);
     if (reduced) {
       scale.set(1); y.set(0); rotate.set(0);
       opacity.set(withSequence(t(1, 150), withDelay(300, t(0, 150))));
@@ -100,7 +104,7 @@ export function StatusReward({ kind, playKey }: { kind: RewardKind | null; playK
   }));
 
   if (!kind) return null;
-  const friend = kind === 'completed' ? null : ShelfFriends[kind];
+  const friend = kind === 'completed' || !friendOn ? null : ShelfFriends[kind];
   return (
     <View style={styles.wrap} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {kind === 'completed' && Array.from({ length: DOTS }, (_, i) => <Dot key={i} index={i} burst={burst} />)}
