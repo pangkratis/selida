@@ -1,3 +1,4 @@
+import { emit } from '@/services/mascot/events';
 import { FriendGuide } from '@/components/friend-guide';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { useSession } from '@/app/ctx';
@@ -115,6 +116,7 @@ export default function ExploreScreen() {
   }, [user?.uid]);
 
   useFocusEffect(useCallback(() => { loadRecentlyViewed(); }, [loadRecentlyViewed]));
+  useFocusEffect(useCallback(() => { emit('explore.opened', {}); }, []));
 
   const saveAndNavigate = (q: string) => {
     const trimmed = q.trim();

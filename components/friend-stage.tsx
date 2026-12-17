@@ -1,6 +1,6 @@
 import { SceneFriend } from '@/components/mascot/scene-friend';
 import { type Scene } from '@/constants/mascot-manifest';
-import { requestScene, sceneEnded, shouldInterrupt } from '@/services/friend-director';
+import { ambientEnded, isQuiet, onQuietChange, requestAmbient } from '@/services/mascot/scheduler';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { type StyleProp, type ViewStyle } from 'react-native';
@@ -23,25 +23,25 @@ export function FriendStage({ place, height = 76, wait = 2500, style }: Props) {
         useCallback(() => {
             let alive = true;
             const t = setTimeout(() => {
-                void requestScene(place).then(s => { if (alive && s) { setInterrupt(false); setScene(s); } else if (s) sceneEnded(); });
+                void requestAmbient(place, 'screen.focused').then(s => { if (alive && s) { setInterrupt(false); setScene(s); } else if (s) ambientEnded(); });
             }, wait);
             return () => {
                 alive = false;
                 clearTimeout(t);
-                setScene(cur => { if (cur) sceneEnded(); return null; });
+                setScene(cur => { if (cur) ambientEnded(); return null; });
             };
         }, [place, wait]),
     );
 
     useEffect(() => {
         if (!scene) return;
-        const poll = setInterval(() => { if (shouldInterrupt()) { clearInterval(poll); setInterrupt(true); } }, 250);
-        return () => clearInterval(poll);
+        if (isQuiet()) setInterrupt(true);
+        return onQuietChange(q => { if (q) setInterrupt(true); });
     }, [scene]);
 
     if (!scene) return null;
     return (
         <SceneFriend scene={scene} height={height} interrupt={interrupt} style={style}
-            onEnd={() => { setScene(null); sceneEnded(); }} />
+            onEnd={() => { setScene(null); ambientEnded(); }} />
     );
 }

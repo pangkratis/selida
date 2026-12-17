@@ -1,3 +1,4 @@
+import { emit, emitListChange } from '@/services/mascot/events';
 import RatingPrompt from '@/components/rating-prompt';
 import StarRating, { STAR_COLOR } from '@/components/star-rating';
 import { ThemedText } from '@/components/themed-text';
@@ -83,6 +84,9 @@ export default function BookDetailsScreen() {
     useEffect(() => {
         if (user?.uid && book?.id) void loadRating(book.id);
     }, [user?.uid, book?.id]);
+    useEffect(() => {
+        if (book?.id) emit('book.opened', { bookId: book.id });
+    }, [book?.id]);
 
     const saveRating = async (value: number | null) => {
         if (!user?.uid || !book?.id) return;
@@ -222,6 +226,7 @@ export default function BookDetailsScreen() {
                 if (error) throw error;
             }
             setStatus(next);
+            emitListChange(book.id, status, next);
             // Reward + haptic in the same frame: a light tap for wishlist/reading, a success
             // notification for finishing. The rating prompt waits until the reward has played.
             setReward(r => ({ kind: next, key: r.key + 1 }));
@@ -250,6 +255,7 @@ export default function BookDetailsScreen() {
     const removeFromList = async () => {
         if (!user?.uid || !book?.id) return;
         await removeFromReadingList(user.uid, book.id);
+        if (status === 'wishlist') emit('wishlist.updated', { bookId: book.id, added: false });
         setStatus(null);
         void logUserActivity(user.uid, book.id, 'remove_from_list', 'book_details');
     };

@@ -2,6 +2,7 @@ import { ThemedText } from '@/components/themed-text';
 import { AccentPalette, Colors, mixHex, roundedFont } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Ionicons } from '@expo/vector-icons';
+import { emit } from '@/services/mascot/events';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Modal, Pressable, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 
@@ -108,6 +109,13 @@ function DialogView({ request, onFinish }: { request: Request | null; onFinish: 
   const shown = useRef<Request | null>(null);
   if (request) shown.current = request;
   const view = request ?? shown.current;
+
+  // Friends stay away while a dialog is up.
+  useEffect(() => {
+    if (!request) return;
+    emit('ui.quiet', { reason: 'dialog' });
+    return () => emit('ui.loud', { reason: 'dialog' });
+  }, [request]);
 
   useEffect(() => {
     if (!request) return;

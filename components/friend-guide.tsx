@@ -1,6 +1,6 @@
 import { NudgeFriend } from '@/components/mascot/nudge-friend';
 import { type FriendName } from '@/constants/mascot-manifest';
-import { claimNudge } from '@/services/nudges';
+import { claimNudge } from '@/services/mascot/scheduler';
 import { useEffect, useState } from 'react';
 import { type StyleProp, type ViewStyle } from 'react-native';
 

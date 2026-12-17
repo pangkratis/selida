@@ -5,7 +5,7 @@ import { BorderRadius, Spacing } from '@/constants/theme';
 import { Book } from '@/constants/types';
 import { useTheme } from '@/hooks/use-theme';
 import { logError } from '@/services/errorLog';
-import { claimNudge } from '@/services/nudges';
+import { claimNudge } from '@/services/mascot/scheduler';
 import { supabase } from '@/services/supabaseConfig';
 import { logUserActivity } from '@/services/userActivity';
 import { Image } from 'expo-image';

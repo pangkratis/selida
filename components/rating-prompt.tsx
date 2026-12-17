@@ -1,7 +1,7 @@
 import { Sparkles } from '@/components/mascot';
 import { MascotCheer } from '@/components/mascot-cheer';
 import StarRating from '@/components/star-rating';
-import { setQuiet } from '@/services/friend-director';
+import { emit } from '@/services/mascot/events';
 import { ThemedText } from '@/components/themed-text';
 import { BorderRadius, Colors, Spacing, mixHex, roundedFont } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -40,7 +40,11 @@ export default function RatingPrompt({ visible, bookTitle, initial, finishedCoun
 
     useEffect(() => { if (visible) { setValue(initial ?? 0); setBurst(0); } }, [visible, initial]);
     // No ambient friend scenes while this prompt is up (services/friend-director).
-    useEffect(() => { setQuiet('rating-prompt', visible); return () => setQuiet('rating-prompt', false); }, [visible]);
+    useEffect(() => {
+        if (!visible) return;
+        emit('ui.quiet', { reason: 'rating-prompt' });
+        return () => emit('ui.loud', { reason: 'rating-prompt' });
+    }, [visible]);
 
     const rate = (v: number) => {
         if (v === 5 && value !== 5) setBurst(b => b + 1);

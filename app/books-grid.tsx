@@ -1,3 +1,4 @@
+import { emit } from '@/services/mascot/events';
 import { useSession } from '@/app/ctx';
 import CompactBookGrid from '@/components/compact-book-grid';
 import { ThemedText } from '@/components/themed-text';
@@ -100,6 +101,7 @@ export default function BooksGridScreen() {
           ? await fetchAllResults()
           : await fetchSearchResults(queryText);
         if (mounted) setBooks(result);
+        if (mounted && mode === 'search' && result.length === 0) emit('search.empty', { query: queryText });
       } catch (error) {
         void logError(error, 'books-grid/load');
         if (mounted) setBooks([]);

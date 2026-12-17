@@ -1,3 +1,4 @@
+import { emit, emitListChange } from '@/services/mascot/events';
 import { useSession } from '@/app/ctx';
 import { ThemedText } from '@/components/themed-text';
 import { useTranslation } from 'react-i18next';
@@ -250,6 +251,7 @@ export default function ProfileScreen() {
                 const { error } = await supabase.from('readingList').delete().eq('userId', user.uid).eq('bookId', bookId);
                 if (error) throw error;
                 logUserActivity(user.uid, bookId, 'remove_from_list', 'profile');
+                if (menuItem.status === 'wishlist') emit('wishlist.updated', { bookId, added: false });
             } else {
                 const { error } = await supabase.from('readingList').update({ status: newStatus }).eq('userId', user.uid).eq('bookId', bookId);
                 if (error) throw error;
@@ -257,6 +259,7 @@ export default function ProfileScreen() {
                     : newStatus === 'completed' ? 'mark_completed'
                     : 'add_to_wishlist';
                 logUserActivity(user.uid, bookId, action, 'profile');
+                emitListChange(bookId, menuItem.status, newStatus);
                 if (newStatus === 'completed') {
                     // The list may not have refreshed yet, so count this book in by hand.
                     const finished = finishedBooks.filter(b => (b.bookId || (b as any).id) !== bookId).length + 1;
