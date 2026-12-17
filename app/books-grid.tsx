@@ -1,9 +1,11 @@
 import { useSession } from '@/app/ctx';
 import CompactBookGrid from '@/components/compact-book-grid';
 import { ThemedText } from '@/components/themed-text';
+import { Mascot } from '@/components/mascot';
+import { SquarePeek } from '@/components/mascot-clip';
 import { EmptyState } from '@/components/ui/empty-state';
 import { NavHeader } from '@/components/ui/nav-header';
-import { Colors, Spacing, toTransparent } from '@/constants/theme';
+import { BorderRadius, Colors, Spacing, toTransparent } from '@/constants/theme';
 import { Book } from '@/constants/types';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { logSearch } from '@/services/analytics';
@@ -15,7 +17,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type GridMode = 'search' | 'all';
@@ -124,11 +126,26 @@ export default function BooksGridScreen() {
 
         {loading ? (
           <View style={styles.center}>
-            <ActivityIndicator size="large" color={theme.primary} />
+            {/* The square friend bobs while results load (still with reduce motion). */}
+            <Mascot friend="square" pose="idle" size={72} idle="bob" enter="peek" delay={150} />
             <ThemedText type="subhead" muted>{t('listFinding')}</ThemedText>
           </View>
         ) : books.length === 0 ? (
-          <EmptyState icon="search-outline" title={t('listEmpty')} style={styles.empty} />
+          mode === 'search' ? (
+            <View style={styles.empty}>
+              {/* Trial (2026-12-16): rendered clip of the square peeking over the card, dozing off after a while. */}
+              <SquarePeek size={128} style={styles.peek} />
+              <View style={[styles.peekCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                <EmptyState
+                  title={t('emptySearchTitle', { query: queryText })}
+                  body={t('emptySearchBody')}
+                  action={{ label: t('emptySearchAgain'), onPress: () => router.back() }}
+                />
+              </View>
+            </View>
+          ) : (
+            <EmptyState mascot={{ friend: 'blob', pose: 'idle' }} title={t('listEmpty')} body={t('emptyListBody')} style={styles.empty} />
+          )
         ) : (
           <CompactBookGrid
             books={books}
@@ -159,6 +176,12 @@ const styles = StyleSheet.create({
     gap: Spacing.smd,
   },
   empty: { flex: 1, justifyContent: 'center' },
+  peek: { alignSelf: 'center', marginBottom: -1 },
+  peekCard: {
+    marginHorizontal: Spacing.screen,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: BorderRadius.lg,
+  },
   fadeBottom: {
     position: 'absolute',
     bottom: 0,

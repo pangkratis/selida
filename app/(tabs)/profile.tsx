@@ -17,10 +17,14 @@ import { logUserActivity } from '@/services/userActivity';
 import FeedbackButton from '@/components/feedback-button';
 import RatingPrompt from '@/components/rating-prompt';
 import ReaderProfileCard from '@/components/reader-profile-card';
+import { FriendGuide } from '@/components/friend-guide';
+import { ShelfFriends } from '@/constants/mascots';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Reanimated, { FadeOut, LayoutAnimationConfig, LinearTransition, ReduceMotion, SlideInDown, useReducedMotion } from 'react-native-reanimated';
+import { Duration, EASE_IN_OUT, EASE_SHEET, POP_IN } from '@/constants/motion';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
     ActivityIndicator,
@@ -69,37 +73,19 @@ function ReadingCard({ item, theme, onPress, onLongPress }: {
     );
 }
 
-function EmptyDashedTile({ theme, text, width = 86 }: { theme: typeof Colors.light; text: string; width?: number }) {
-    return (
-        <View style={{
-            width,
-            aspectRatio: 2 / 3,
-            borderRadius: BorderRadius.sm,
-            borderWidth: 1.5,
-            borderStyle: 'dashed',
-            borderColor: theme.border,
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: Spacing.sm,
-        }}>
-            <ThemedText type="caption" muted style={{ lineHeight: 17, textAlign: 'center' }} numberOfLines={3}>
-                {text}
-            </ThemedText>
-        </View>
-    );
-}
-
 // Grey cover placeholders while the lists load (same idea as the Home shelf skeleton).
 function ShelvesSkeleton({ theme }: { theme: typeof Colors.light }) {
     const pulse = useRef(new Animated.Value(0.55)).current;
+    const reduceMotion = useReducedMotion();
     useEffect(() => {
+        if (reduceMotion) return; // static grey blocks instead of a pulse
         const loop = Animated.loop(Animated.sequence([
             Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
             Animated.timing(pulse, { toValue: 0.55, duration: 700, useNativeDriver: true }),
         ]));
         loop.start();
         return () => loop.stop();
-    }, [pulse]);
+    }, [pulse, reduceMotion]);
     const block = theme.border;
     return (
         <Animated.View style={{ opacity: pulse }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -117,6 +103,11 @@ function ShelvesSkeleton({ theme }: { theme: typeof Colors.light }) {
     );
 }
 
+// Motion for the shelves and the status sheet (tokens in constants/motion.ts).
+const SHELF_REFLOW = LinearTransition.duration(250).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System);
+const SHELF_CARD_OUT = FadeOut.duration(150);
+const SHEET_IN = SlideInDown.duration(Duration.sheet).easing(EASE_SHEET).reduceMotion(ReduceMotion.System);
+
 /* ── Main Screen ─────────────────────────────────────────────────── */
 
 export default function ProfileScreen() {
@@ -127,7 +118,7 @@ export default function ProfileScreen() {
     const [loading, setLoading] = useState(true);
     const [menuItem, setMenuItem] = useState<ReadingListItem | null>(null);
     // Book just marked finished from the menu — asked "How was it?".
-    const [ratingFor, setRatingFor] = useState<{ bookId: string; title?: string } | null>(null);
+    const [ratingFor, setRatingFor] = useState<{ bookId: string; title?: string; finished?: number } | null>(null);
 
     const colorScheme = useColorScheme() ?? 'light';
     const theme = Colors[colorScheme];
@@ -143,9 +134,12 @@ export default function ProfileScreen() {
 
     /* ── Data fetching ─────────────────────────────────────────── */
 
+    // Skeleton only on the first load. Later reloads (realtime, after a move) keep the
+    // shelves on screen so a moved book can glide out of one shelf and into another.
+    const loadedOnce = useRef(false);
     const loadReadingList = useCallback(async () => {
         if (!user?.uid) return;
-        setLoading(true);
+        if (!loadedOnce.current) setLoading(true);
         try {
             const { data: rlData, error } = await supabase
                 .from('readingList')
@@ -164,6 +158,7 @@ export default function ProfileScreen() {
         } catch (err) {
             void logError(err, 'profile/loadReadingList');
         } finally {
+            loadedOnce.current = true;
             setLoading(false);
         }
     }, [user?.uid]);
@@ -262,7 +257,11 @@ export default function ProfileScreen() {
                     : newStatus === 'completed' ? 'mark_completed'
                     : 'add_to_wishlist';
                 logUserActivity(user.uid, bookId, action, 'profile');
-                if (newStatus === 'completed') setRatingFor({ bookId, title: menuItem.title });
+                if (newStatus === 'completed') {
+                    // The list may not have refreshed yet, so count this book in by hand.
+                    const finished = finishedBooks.filter(b => (b.bookId || (b as any).id) !== bookId).length + 1;
+                    setRatingFor({ bookId, title: menuItem.title, finished });
+                }
             }
         } catch (e) {
             void logError(e, 'profile/updateStatus');
@@ -283,9 +282,9 @@ export default function ProfileScreen() {
 
     // Each list has one small 3D emoji (same set as Home/Explore): the page's colour details.
     const shelves = [
-        { key: 'reading' as ShelfKey, title: t('profileCurrentlyReading'), label: t('profileReading'), emoji: Icons3D.books, type: 'user-reading', items: readingBooks, empty: t('profileNoReadingHint') },
-        { key: 'wishlist' as ShelfKey, title: t('profileYourWishlist'), label: t('profileWishlist'), emoji: Icons3D.heart, type: 'user-wishlist', items: wishlistBooks, empty: t('profileNoWishlistHint') },
-        { key: 'finished' as ShelfKey, title: t('profileCompletedBooks'), label: t('profileFinished'), emoji: Icons3D.check, type: 'user-completed', items: finishedBooks, empty: t('profileNoFinishedHint') },
+        { key: 'reading' as ShelfKey, title: t('profileCurrentlyReading'), label: t('profileReading'), emoji: Icons3D.books, type: 'user-reading', status: 'reading' as const, items: readingBooks, empty: t('profileNoReadingHint') },
+        { key: 'wishlist' as ShelfKey, title: t('profileYourWishlist'), label: t('profileWishlist'), emoji: Icons3D.heart, type: 'user-wishlist', status: 'wishlist' as const, items: wishlistBooks, empty: t('profileNoWishlistHint') },
+        { key: 'finished' as ShelfKey, title: t('profileCompletedBooks'), label: t('profileFinished'), emoji: Icons3D.check, type: 'user-completed', status: 'completed' as const, items: finishedBooks, empty: t('profileNoFinishedHint') },
     ];
 
     const menuOptions = [
@@ -360,7 +359,8 @@ export default function ProfileScreen() {
                 {loading && <ShelvesSkeleton theme={theme} />}
 
                 {!loading && (
-                    <>
+                    // No pop-in for the covers that are there when the page first appears.
+                    <LayoutAnimationConfig skipEntering>
                         {/* ── Reader type + stats ───────────────── */}
                         <ReaderProfileCard refreshKey={readingList} />
 
@@ -378,25 +378,40 @@ export default function ProfileScreen() {
                                     style={{ paddingHorizontal: Spacing.screen, marginBottom: Spacing.smd }}
                                 />
                                 {shelf.items.length === 0 ? (
-                                    <View style={{ paddingHorizontal: Spacing.screen }}>
-                                        <EmptyDashedTile theme={theme} text={shelf.empty} width={SHELF_COVER_WIDTH} />
+                                    // Empty shelf: its friend, one calm line and a way to find a book.
+                                    <View style={{ marginHorizontal: Spacing.screen, flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: theme.border }}>
+                                        {/* Nudge: the shelf's friend points at "Find a book" (a few times ever, then just stands there). */}
+                                        <FriendGuide friend={ShelfFriends[shelf.status].friend} toward="right" height={72} nudgeKey={`shelf-${shelf.status}`} maxTimes={3} delay={500} />
+                                        <View style={{ flex: 1, alignItems: 'flex-start', gap: Spacing.sm }}>
+                                            <ThemedText type="subhead" muted>{shelf.empty}</ThemedText>
+                                            <Button label={t('emptyFindBook')} variant="secondary" size="md" onPress={() => router.navigate('/explore')} />
+                                        </View>
                                     </View>
                                 ) : (
                                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: Spacing.screen, gap: Spacing.md }}>
                                         {shelf.items.map((item) => (
-                                            <ReadingCard
+                                            // A moved book fades out of its old shelf and pops into the
+                                            // new one; the covers around it slide over to close or open
+                                            // the gap (transform only, on the UI thread).
+                                            <Reanimated.View
                                                 key={item.bookId || item.id}
-                                                item={item}
-                                                theme={theme}
-                                                onPress={() => navigateToBook(item)}
-                                                onLongPress={() => setMenuItem(item)}
-                                            />
+                                                entering={POP_IN}
+                                                exiting={SHELF_CARD_OUT}
+                                                layout={SHELF_REFLOW}
+                                            >
+                                                <ReadingCard
+                                                    item={item}
+                                                    theme={theme}
+                                                    onPress={() => navigateToBook(item)}
+                                                    onLongPress={() => setMenuItem(item)}
+                                                />
+                                            </Reanimated.View>
                                         ))}
                                     </ScrollView>
                                 )}
                             </View>
                         ))}
-                    </>
+                    </LayoutAnimationConfig>
                 )}
 
             </ScrollView>
@@ -422,6 +437,7 @@ export default function ProfileScreen() {
             <RatingPrompt
                 visible={!!ratingFor}
                 bookTitle={ratingFor?.title}
+                finishedCount={ratingFor?.finished}
                 onDone={value => {
                     const target = ratingFor;
                     setRatingFor(null);
@@ -444,7 +460,8 @@ export default function ProfileScreen() {
                     accessibilityLabel={t('profileCancel')}
                 >
                     <Pressable onPress={() => {}}>
-                        <View style={[{
+                        {/* Rises from the bottom while the backdrop fades (same as the book page's list sheet). */}
+                        <Reanimated.View entering={SHEET_IN} style={[{
                             backgroundColor: theme.surface,
                             borderTopLeftRadius: BorderRadius.xl,
                             borderTopRightRadius: BorderRadius.xl,
@@ -494,7 +511,7 @@ export default function ProfileScreen() {
                                 onPress={() => setMenuItem(null)}
                                 style={{ marginTop: Spacing.sm }}
                             />
-                        </View>
+                        </Reanimated.View>
                     </Pressable>
                 </Pressable>
             </Modal>

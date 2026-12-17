@@ -1,3 +1,5 @@
+import { FriendGuide } from '@/components/friend-guide';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { useSession } from '@/app/ctx';
 import HorizontalBookShelf from '@/components/horizontal-book-shelf';
 import { ThemedText } from '@/components/themed-text';
@@ -153,6 +155,11 @@ export default function ExploreScreen() {
           </ThemedText>
 
           {/* Search card — a full pill (shape lock); the accent glow marks focus */}
+          <View>
+          {/* Nudge: the first couple of visits, the blue square stands on the field's right end
+              and points at it; it fades as soon as the field is used. */}
+          <FriendGuide friend="square" toward="left" height={52} nudgeKey="explore-search" maxTimes={2}
+            whenSpent="hide" delay={700} done={active} style={styles.searchNudge} />
           <Pressable
             style={[
               styles.searchCard,
@@ -192,6 +199,7 @@ export default function ExploreScreen() {
               />
             )}
           </Pressable>
+          </View>
 
           {/* Recent searches / hint — stays static regardless of typing, so the page doesn't
               shift as the user types */}
@@ -256,19 +264,19 @@ export default function ExploreScreen() {
                     {column.map(g => {
                       const label = isGreek ? g.name_el : g.name_en;
                       return (
-                        <Pressable
+                        <PressableScale
                           key={g.slug}
                           onPress={() => openGenre(g)}
                           accessibilityRole="button"
                           accessibilityLabel={label}
-                          style={({ pressed }) => [
+                          style={[
                             styles.genreTile,
-                            { width: genreTileWidth, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, opacity: pressed ? 0.75 : 1 },
+                            { width: genreTileWidth, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border },
                           ]}
                         >
                           <Image source={GENRE_ICONS_3D[g.slug] ?? Icons3D.books} style={styles.genreIcon} contentFit="contain" accessible={false} />
                           <ThemedText type="callout" numberOfLines={2} style={styles.genreLabel}>{label}</ThemedText>
-                        </Pressable>
+                        </PressableScale>
                       );
                     })}
                   </View>
@@ -340,6 +348,7 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.full,
     borderWidth: 1.5,
   },
+  searchNudge: { position: 'absolute', right: Spacing.lg, bottom: 56 - 3, zIndex: 1 },
   searchInput: {
     flex: 1,
     fontSize: 16,

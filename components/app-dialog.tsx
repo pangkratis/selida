@@ -7,6 +7,10 @@ import { Animated, Easing, Modal, Pressable, StyleSheet, TouchableOpacity, View,
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
+// Same strong ease-out as constants/motion.ts (core Animated needs its own Easing). Used for
+// the exit too: ease-in makes the dialog feel stuck right when the user wants it gone.
+const EASE_OUT_RN = Easing.bezier(0.23, 1, 0.32, 1);
+
 export type ConfirmOptions = {
   title: string;
   message?: string;
@@ -109,13 +113,13 @@ function DialogView({ request, onFinish }: { request: Request | null; onFinish: 
     if (!request) return;
     setClosing(false);
     progress.setValue(0);
-    Animated.timing(progress, { toValue: 1, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(progress, { toValue: 1, duration: 200, easing: EASE_OUT_RN, useNativeDriver: true }).start();
   }, [request, progress]);
 
   const close = (confirmed: boolean) => {
     if (closing) return;
     setClosing(true);
-    Animated.timing(progress, { toValue: 0, duration: 140, easing: Easing.in(Easing.quad), useNativeDriver: true })
+    Animated.timing(progress, { toValue: 0, duration: 140, easing: EASE_OUT_RN, useNativeDriver: true })
       .start(() => onFinish(confirmed));
   };
 
@@ -149,8 +153,8 @@ function DialogView({ request, onFinish }: { request: Request | null; onFinish: 
               borderColor: theme.border,
               opacity: progress,
               transform: [
-                { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) },
-                { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
+                { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) },
+                { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
               ],
             },
           ]}

@@ -1,7 +1,9 @@
 import { useSession } from '@/app/ctx';
 import CompactBookGrid from '@/components/compact-book-grid';
 import { ThemedText } from '@/components/themed-text';
+import { Mascot } from '@/components/mascot';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ShelfFriends } from '@/constants/mascots';
 import { NavHeader } from '@/components/ui/nav-header';
 import { BorderRadius, Colors, Spacing, toTransparent } from '@/constants/theme';
 import { Book } from '@/constants/types';
@@ -15,7 +17,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const PAGE_SIZE = 30;
@@ -52,6 +54,12 @@ const USER_LIST_STATUS: Partial<Record<ListType, 'reading' | 'wishlist' | 'compl
     'user-completed': 'completed',
 };
 
+const EMPTY_SHELF_COPY = {
+    reading: { title: 'profileNoReading', body: 'profileNoReadingHint' },
+    wishlist: { title: 'profileNoWishlist', body: 'profileNoWishlistHint' },
+    completed: { title: 'profileNoFinished', body: 'profileNoFinishedHint' },
+} as const;
+
 export default function BookListScreen() {
     const { user } = useSession();
     const router = useRouter();
@@ -72,6 +80,7 @@ export default function BookListScreen() {
 
     const title = params.title || 'Books';
     const type = params.type || 'recommendations';
+    const userStatus = USER_LIST_STATUS[type];
 
     const isUserList = type in USER_LIST_STATUS;
     const genreKey = type === 'genre' && typeof params.key === 'string' ? params.key : null;
@@ -81,7 +90,6 @@ export default function BookListScreen() {
             setLoadingInitial(true);
             try {
                 let result: Book[] = [];
-                const userStatus = USER_LIST_STATUS[type];
                 if (userStatus && user?.uid) {
                     const { data: rlData, error } = await supabase
                         .from('readingList')
@@ -131,7 +139,7 @@ export default function BookListScreen() {
             }
         }
         fetchInitial();
-    }, [type, user?.uid, genreKey]);
+    }, [type, userStatus, user?.uid, genreKey]);
 
     const loadMore = useCallback(async () => {
         if (isUserList || loadingMoreRef.current || !hasMore || loadingInitial) return;
@@ -203,11 +211,22 @@ export default function BookListScreen() {
             <View style={{ flex: 1 }}>
                 {loadingInitial ? (
                     <View style={styles.loadingContainer}>
-                        <ActivityIndicator size="large" color={theme.primary} />
+                        {/* A friend bobs while the list loads: the shelf's own friend for personal lists. */}
+                        <Mascot {...(userStatus ? ShelfFriends[userStatus] : { friend: 'circle' as const, pose: 'idle' as const })} size={72} idle="bob" enter="peek" delay={150} />
                         <ThemedText type="subhead" muted>{t('listFinding')}</ThemedText>
                     </View>
                 ) : books.length === 0 ? (
-                    <EmptyState icon="library-outline" title={t('listEmpty')} style={styles.emptyContainer} />
+                    userStatus ? (
+                        <EmptyState
+                            mascot={ShelfFriends[userStatus]}
+                            title={t(EMPTY_SHELF_COPY[userStatus].title)}
+                            body={t(EMPTY_SHELF_COPY[userStatus].body)}
+                            action={{ label: t('emptyFindBook'), onPress: () => router.navigate('/explore') }}
+                            style={styles.emptyContainer}
+                        />
+                    ) : (
+                        <EmptyState mascot={{ friend: 'blob', pose: 'idle' }} title={t('listEmpty')} body={t('emptyListBody')} style={styles.emptyContainer} />
+                    )
                 ) : (
                     <CompactBookGrid
                         books={books}

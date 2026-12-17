@@ -3,8 +3,12 @@ import { STAR_COLOR } from '@/components/star-rating';
 import { ThemedText } from '@/components/themed-text';
 import { TAB_BAR_CONTENT_CLEARANCE } from '@/constants/tab-bar';
 import { SectionHeader } from '@/components/ui/section-header';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { getBookType } from '@/constants/book-types';
 import { Icons3D } from '@/constants/icons3d';
+import { Mascot } from '@/components/mascot';
+import { StaleReadingNudge } from '@/components/stale-reading-nudge';
+import { FriendStage } from '@/components/friend-stage';
 import { BorderRadius, Colors, Elevation, Spacing, toTransparent } from '@/constants/theme';
 import { Book } from '@/constants/types';
 import { HomeScrollContext, HomeScrollContextValue, HomeScrollListener } from '@/hooks/home-scroll-context';
@@ -25,7 +29,9 @@ import { useNavigation } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Animated, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Reanimated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Duration, EASE_OUT } from '@/constants/motion';
 import { useSession } from '../ctx';
 
 /* ── Constants ─────────────────────────────────────────────────────── */
@@ -60,12 +66,17 @@ const dynamicPlanCache = new Map<string, { plan: DynamicPlan; ts: number }>();
 
 /* ── Helpers ───────────────────────────────────────────────────────── */
 
-// Greeting text plus a clay weather icon for the time of day (sun, sun behind a cloud, moon).
+// Small and quiet: about the height of the two-line greeting.
+const GREETING_MASCOT = 52;
+
+// Greeting text plus the yellow circle friend's pose for the time of day:
+// waving in the morning, calm in the afternoon and evening, sleepy late at night.
 const getGreeting = () => {
   const hour = new Date().getHours();
-  if (hour < 12) return { key: 'homeGreetingMorning' as const, icon: Icons3D.sun };
-  if (hour < 17) return { key: 'homeGreetingAfternoon' as const, icon: Icons3D.sunCloud };
-  return { key: 'homeGreetingEvening' as const, icon: Icons3D.moon };
+  const night = hour >= 22 || hour < 5;
+  if (hour < 12) return { key: 'homeGreetingMorning' as const, pose: night ? 'sleepy' as const : 'welcome' as const };
+  if (hour < 17) return { key: 'homeGreetingAfternoon' as const, pose: 'idle' as const };
+  return { key: 'homeGreetingEvening' as const, pose: night ? 'sleepy' as const : 'idle' as const };
 };
 
 /* ── Dynamic plan computation ──────────────────────────────────────── */
@@ -272,11 +283,12 @@ export default function HomeScreen() {
               />
             }
           >
-            {/* Clay weather icon beside a two-line block: greeting over first name. */}
+            {/* The yellow circle friend beside a two-line block: greeting over first name.
+                It breathes quietly, hops when tapped and after a pull to refresh. */}
             <View style={[styles.header, { paddingTop: insets.top + Spacing.md }]} accessible accessibilityRole="header"
               accessibilityLabel={firstName ? `${t(greeting.key)}, ${firstName}` : t(greeting.key)}>
               <View style={styles.greetingRow}>
-                <Image source={greeting.icon} contentFit="contain" style={styles.greetingIcon} />
+                <Mascot friend="circle" pose={greeting.pose} size={GREETING_MASCOT} hopKey={refreshKey} onPress={() => {}} />
                 <View style={styles.greetingText}>
                   <ThemedText type={firstName ? 'title3' : 'title1'} style={firstName ? { color: theme.textMuted } : undefined}>
                     {firstName ? `${t(greeting.key)},` : t(greeting.key)}
@@ -286,7 +298,12 @@ export default function HomeScreen() {
                   ) : null}
                 </View>
               </View>
+              {/* Ambient friend scene spot (friend-director decides; rare, decorative). */}
+              <FriendStage place="home-greeting" height={76} style={styles.greetingStage} />
             </View>
+
+            {/* Nudge: a Reading-shelf book untouched for a week (rare, see the component). */}
+            <StaleReadingNudge entries={readingListEntries} />
 
             {/* sections 0–1: always loaded */}
             <RecommendationSection refreshKey={refreshKey} readingListEntries={readingListEntries} />
@@ -409,7 +426,9 @@ function PagedShelfSection({
   };
 
   return (
-    <View style={styles.sectionContainer}>
+    // Fades in where the skeleton was, so loaded shelves don't pop (opacity only,
+    // so it's kept under reduce motion too).
+    <Reanimated.View entering={SHELF_FADE_IN} style={styles.sectionContainer}>
       <SectionHeader
         title={title}
         image={icon ? SHELF_ICONS[icon] : undefined}
@@ -429,7 +448,7 @@ function PagedShelfSection({
           onPressBook={openBook}
         />
       )}
-    </View>
+    </Reanimated.View>
   );
 }
 
@@ -442,6 +461,9 @@ const SHELF_ICONS = {
 } as const;
 type ShelfIcon = keyof typeof SHELF_ICONS;
 
+// Loaded shelf replacing its skeleton: a short ease-out fade, nothing that moves.
+const SHELF_FADE_IN = FadeIn.duration(Duration.fade).easing(EASE_OUT);
+
 /* ── ShelfSkeleton ─────────────────────────────────────────────────── */
 
 // Grey placeholders in the exact footprint of a loading shelf (header + covers,
@@ -451,15 +473,17 @@ function ShelfSkeleton({ variant }: { variant: 'shelf' | 'featured' }) {
   const block = Colors[colorScheme].border;
   const { width } = useWindowDimensions();
   const pulse = useRef(new Animated.Value(0.55)).current;
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reduceMotion) return; // static grey blocks instead of a pulse
     const loop = Animated.loop(Animated.sequence([
       Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
       Animated.timing(pulse, { toValue: 0.55, duration: 700, useNativeDriver: true }),
     ]));
     loop.start();
     return () => loop.stop();
-  }, [pulse]);
+  }, [pulse, reduceMotion]);
 
   const line = (w: number | `${number}%`, h: number) => (
     <View style={{ width: w, height: h, borderRadius: BorderRadius.xs, backgroundColor: block }} />
@@ -532,13 +556,13 @@ function FeaturedBookRow({ books, keyPrefix, onEndReached, onPressBook }: {
         const rating = ratings.get(item.id);
         const bookType = getBookType(item);
         return (
-          <Pressable
+          <PressableScale
             onPress={() => onPressBook(item)}
             accessibilityRole="button"
             accessibilityLabel={[item.title, item.authors?.[0]].filter(Boolean).join(', ')}
-            style={({ pressed }) => [
+            style={[
               styles.featuredCard,
-              { width: cardWidth, backgroundColor: theme.surface, opacity: pressed ? 0.85 : 1 },
+              { width: cardWidth, backgroundColor: theme.surface },
               Elevation[colorScheme].outline,
             ]}
           >
@@ -574,7 +598,7 @@ function FeaturedBookRow({ books, keyPrefix, onEndReached, onPressBook }: {
                 </ThemedText>
               ) : null}
             </View>
-          </Pressable>
+          </PressableScale>
         );
       }}
     />
@@ -764,7 +788,7 @@ function RecentlyViewedSection({ refreshKey, readingListEntries }: { refreshKey:
   if (filtered.length === 0) return null;
 
   return (
-    <View style={styles.sectionContainer}>
+    <Reanimated.View entering={SHELF_FADE_IN} style={styles.sectionContainer}>
       <SectionHeader
         title={t('homeRecentlyViewed')}
         style={styles.sectionHeader}
@@ -778,7 +802,7 @@ function RecentlyViewedSection({ refreshKey, readingListEntries }: { refreshKey:
           router.push({ pathname: '/book-details', params: { book: JSON.stringify(item) } });
         }}
       />
-    </View>
+    </Reanimated.View>
   );
 }
 
@@ -800,7 +824,8 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.lg,
   },
   greetingRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.smd },
-  greetingIcon: { width: 46, height: 46 },
+  // The friend stands at the right end of the greeting row, feet on its baseline.
+  greetingStage: { position: 'absolute', right: Spacing.screen, bottom: 0 },
   greetingText: { flex: 1 },
   featuredRow: { paddingHorizontal: Spacing.screen, gap: Spacing.smd, paddingBottom: Spacing.xs },
   featuredCard: {

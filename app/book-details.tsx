@@ -19,6 +19,13 @@ import { fetchShelfPage } from '@/services/shelves';
 import { supabase } from '@/services/supabaseConfig';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import Reanimated, { FadeIn, ReduceMotion, SlideInDown, useReducedMotion } from 'react-native-reanimated';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { StatusReward, type RewardKind } from '@/components/status-reward';
+import { SquarePeek } from '@/components/mascot-clip';
+import { FriendGuide } from '@/components/friend-guide';
+import { retireNudge } from '@/services/nudges';
+import { Duration, EASE_OUT, EASE_SHEET, RewardDuration } from '@/constants/motion';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -41,11 +48,27 @@ export default function BookDetailsScreen() {
 
     const book: Book = params.book ? JSON.parse(params.book as string) : null;
     const [status, setStatus] = useState<string | null>(null);
+    // The blue square peeks over "Save to wishlist" (trial 2026-12-16): only once we know the
+    // book is on no list, once per visit; it hops and hides when the book gets saved.
+    const [statusLoaded, setStatusLoaded] = useState(false);
+    const [peekFriend, setPeekFriend] = useState<'off' | 'on' | 'leaving'>('off');
     const [coverVisible, setCoverVisible] = useState(false);
     const [genres, setGenres] = useState<BookGenre[]>([]);
     const [tags, setTags] = useState<BookTag[]>([]);
     const [rating, setRating] = useState<BookRating | null>(null);
     const [ratingPromptOpen, setRatingPromptOpen] = useState(false);
+    // Nudge: on a finished book with no rating of yours, the red triangle points at the stars
+    // (rare: twice per book at most, see services/nudges). Waits for the rating prompt to close.
+    const [rateNudge, setRateNudge] = useState<'off' | 'on' | 'done'>('off');
+    // Nudge: reading for 2+ weeks → the green friend stands on the split button and points at
+    // "Mark as finished" (twice per book at most). Set once we know when it moved to Reading.
+    const [finishNudge, setFinishNudge] = useState(false);
+    const [addedAt, setAddedAt] = useState<string | null>(null);
+    // Finished-book count for the celebration line ("That's 7 books finished").
+    const [finishedCount, setFinishedCount] = useState(0);
+    // Reward played when a book lands in a list (see StatusReward).
+    const [reward, setReward] = useState<{ kind: RewardKind; key: number }>({ kind: 'wishlist', key: 0 });
+    const reduceMotion = useReducedMotion();
     const [shelfSheetOpen, setShelfSheetOpen] = useState(false);
     const { width } = useWindowDimensions();
     // Discovery shelves at the bottom: the author's other books, and books like this one.
@@ -71,13 +94,42 @@ export default function BookDetailsScreen() {
     };
 
     useEffect(() => {
+        if (status !== 'completed' || !rating || ratingPromptOpen) return;
+        if (!rating.mine) setRateNudge(n => (n === 'off' ? 'on' : n));
+        else setRateNudge(n => {
+            if (n === 'on' && book?.id) retireNudge(`rate-${book.id}`, RATE_NUDGE_TIMES);
+            return n === 'on' ? 'done' : n;
+        });
+    }, [status, rating, ratingPromptOpen, book?.id]);
+
+    useEffect(() => {
+        if (status !== 'reading' || !user?.uid || !book?.id) { setFinishNudge(false); return; }
+        let alive = true;
+        void supabase.from('userActivity').select('createdAt').eq('userId', user.uid).eq('bookId', book.id)
+            .eq('action', 'add_to_reading').order('createdAt', { ascending: false }).limit(1).maybeSingle()
+            .then(({ data }) => {
+                const since = data?.createdAt ?? addedAt;
+                if (alive && since && Date.now() - new Date(since).getTime() > FINISH_NUDGE_DAYS * 24 * 60 * 60 * 1000) setFinishNudge(true);
+            });
+        return () => { alive = false; };
+    }, [status, addedAt, user?.uid, book?.id]);
+
+    useEffect(() => {
+        if (!statusLoaded) return;
+        if (!status) setPeekFriend(p => (p === 'off' ? 'on' : p));
+        else setPeekFriend(p => (p === 'on' ? 'leaving' : p));
+    }, [statusLoaded, status]);
+
+    useEffect(() => {
         if (!user?.uid || !book?.id) return;
         const userId = user.uid;
         const bookId = book.id;
 
         const load = async () => {
-            const { data } = await supabase.from('readingList').select('status').eq('userId', userId).eq('bookId', bookId).maybeSingle();
+            const { data } = await supabase.from('readingList').select('status, addedAt').eq('userId', userId).eq('bookId', bookId).maybeSingle();
             setStatus(data?.status ?? null);
+            setAddedAt(data?.addedAt ?? null);
+            setStatusLoaded(true);
         };
         load();
 
@@ -170,8 +222,26 @@ export default function BookDetailsScreen() {
                 if (error) throw error;
             }
             setStatus(next);
+            // Reward + haptic in the same frame: a light tap for wishlist/reading, a success
+            // notification for finishing. The rating prompt waits until the reward has played.
+            setReward(r => ({ kind: next, key: r.key + 1 }));
+            if (Platform.OS !== 'web') {
+                void (next === 'completed'
+                    ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+                    : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
+            }
             void logUserActivity(user.uid, book.id, action, 'book_details');
-            if (next === 'completed') setRatingPromptOpen(true);
+            if (next === 'completed') {
+                // Count fetch runs while the reward plays; if it's slow or fails the card
+                // just says "Book finished".
+                setFinishedCount(0);
+                void supabase.from('readingList')
+                    .select('bookId', { count: 'exact', head: true })
+                    .eq('userId', user.uid)
+                    .eq('status', 'completed')
+                    .then(({ count }) => { if (count) setFinishedCount(count); });
+                setTimeout(() => setRatingPromptOpen(true), reduceMotion ? 300 : RewardDuration.total);
+            }
         } catch (e) {
             void logError(e, 'book-details/setListStatus');
         }
@@ -354,54 +424,96 @@ export default function BookDetailsScreen() {
                 {/* Left part does the next step (save → start → finish); the chevron opens a sheet
                     with every list, so any move (or removing) is one tap away. */}
                 <View style={styles.statusBlock}>
+                    {/* The reward plays over the status line's small icon, then fades away
+                        leaving that icon in place: the book "lands" in its list. */}
+                    <View style={styles.rewardAnchor} pointerEvents="none">
+                        <StatusReward kind={reward.key ? reward.kind : null} playKey={reward.key} />
+                    </View>
                     {currentStatus && (
-                        <View style={styles.statusLine}>
+                        <Reanimated.View key={currentStatus.key} entering={FadeIn.duration(Duration.fade).easing(EASE_OUT)} style={styles.statusLine}>
                             <Image source={currentStatus.image} style={styles.statusLineIcon} contentFit="contain" accessible={false} />
                             <ThemedText type="footnote" muted>{currentStatus.caption}</ThemedText>
-                        </View>
+                        </Reanimated.View>
                     )}
 
                     {primaryAction ? (
                         <View style={styles.splitRow}>
-                            <Pressable
-                                onPress={() => {
-                                    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                                    void setListStatus(primaryAction.next);
-                                }}
+                            {/* Drawn first so the button covers its bottom edge; never takes touches. */}
+                            {peekFriend !== 'off' && (
+                                <SquarePeek
+                                    size={PEEK_SIZE}
+                                    delay={700}
+                                    interactive={false}
+                                    away={peekFriend === 'leaving'}
+                                    onGone={() => setPeekFriend('off')}
+                                    style={styles.peekFriend}
+                                />
+                            )}
+                            {finishNudge && status === 'reading' && book && (
+                                <FriendGuide
+                                    friend="tall"
+                                    toward="left"
+                                    height={56}
+                                    nudgeKey={`finish-${book.id}`}
+                                    maxTimes={2}
+                                    whenSpent="hide"
+                                    delay={900}
+                                    style={styles.finishNudge}
+                                />
+                            )}
+                            <PressableScale
+                                pressedScale={0.98}
+                                onPress={() => { void setListStatus(primaryAction.next); }}
                                 accessibilityRole="button"
                                 accessibilityLabel={primaryAction.label}
-                                style={({ pressed }) => [styles.splitMain, { backgroundColor: ctaFill, opacity: pressed ? 0.85 : 1 }]}
+                                style={[styles.splitMain, { backgroundColor: ctaFill }]}
                             >
                                 <Ionicons name={primaryAction.icon} size={18} color={ctaText} />
                                 <ThemedText type="callout" numberOfLines={1} style={{ color: ctaText, fontWeight: '700' }}>{primaryAction.label}</ThemedText>
-                            </Pressable>
-                            <Pressable
+                            </PressableScale>
+                            <PressableScale
+                                pressedScale={0.94}
                                 onPress={() => setShelfSheetOpen(true)}
                                 accessibilityRole="button"
                                 accessibilityLabel={t('bookChangeList')}
-                                style={({ pressed }) => [styles.splitSide, { backgroundColor: ctaFill, opacity: pressed ? 0.85 : 1 }]}
+                                style={[styles.splitSide, { backgroundColor: ctaFill }]}
                             >
                                 <Ionicons name="chevron-down" size={18} color={ctaText} />
-                            </Pressable>
+                            </PressableScale>
                         </View>
                     ) : (
-                        <Pressable
+                        <PressableScale
+                            pressedScale={0.98}
                             onPress={() => setShelfSheetOpen(true)}
                             accessibilityRole="button"
                             accessibilityLabel={t('bookChangeList')}
-                            style={({ pressed }) => [styles.outlinePill, { borderColor: theme.border, opacity: pressed ? 0.7 : 1 }]}
+                            style={[styles.outlinePill, { borderColor: theme.border }]}
                         >
                             <ThemedText type="callout" style={{ fontWeight: '600' }}>{t('bookChangeList')}</ThemedText>
                             <Ionicons name="chevron-down" size={16} color={theme.textMuted} />
-                        </Pressable>
+                        </PressableScale>
                     )}
 
                     {/* Your rating — finished books only; tap a star to change it */}
                     {status === 'completed' && (
                         <View style={styles.myRating}>
                             <ThemedText type="caption" muted>{t('ratingYours')}</ThemedText>
-                            <StarRating value={rating?.mine ?? 0} size={26} gap={8} onChange={v => void saveRating(v)}
-                                emptyColor={mixHex(theme.surface, theme.textMuted, 0.45)} />
+                            <View>
+                                <StarRating value={rating?.mine ?? 0} size={26} gap={8} onChange={v => void saveRating(v)}
+                                    emptyColor={mixHex(theme.surface, theme.textMuted, 0.45)} />
+                                {rateNudge !== 'off' && book && (
+                                    <FriendGuide
+                                        friend="triangle"
+                                        toward="left"
+                                        height={58}
+                                        nudgeKey={`rate-${book.id}`}
+                                        maxTimes={RATE_NUDGE_TIMES}
+                                        whenSpent="hide"
+                                        done={rateNudge === 'done'}
+                                        style={styles.rateNudge}
+                                    />
+                                )}
+                            </View>
                         </View>
                     )}
                 </View>
@@ -487,7 +599,12 @@ export default function BookDetailsScreen() {
             <Modal visible={shelfSheetOpen} transparent animationType="fade" onRequestClose={() => setShelfSheetOpen(false)}>
                 <Pressable style={styles.sheetBackdrop} onPress={() => setShelfSheetOpen(false)} accessibilityLabel={t('profileCancel')}>
                     <Pressable onPress={() => {}}>
-                        <View style={[styles.sheet, { backgroundColor: theme.surface }, elevation.floating]}>
+                        {/* The panel rises from the bottom edge while the backdrop fades
+                            (iOS sheet curve, 300ms). Reduce motion: no rise, just the fade. */}
+                        <Reanimated.View
+                            entering={SlideInDown.duration(Duration.sheet).easing(EASE_SHEET).reduceMotion(ReduceMotion.System)}
+                            style={[styles.sheet, { backgroundColor: theme.surface }, elevation.floating]}
+                        >
                             <View style={[styles.sheetGrabber, { backgroundColor: theme.border }]} />
                             <ThemedText type="title3" font="serif" numberOfLines={1} style={styles.sheetTitle}>{book.title}</ThemedText>
                             {statusOptions.map(o => (
@@ -496,7 +613,10 @@ export default function BookDetailsScreen() {
                                     title={o.label}
                                     image={o.image}
                                     trailing={status === o.key ? <Ionicons name="checkmark" size={20} color={theme.primary} /> : null}
-                                    onPress={() => { setShelfSheetOpen(false); void setListStatus(o.key); }}
+                                    onPress={() => {
+                                        setShelfSheetOpen(false);
+                                        void setListStatus(o.key);
+                                    }}
                                     style={[styles.sheetRow, { borderColor: status === o.key ? theme.primary : theme.border }]}
                                 />
                             ))}
@@ -512,13 +632,14 @@ export default function BookDetailsScreen() {
                                 />
                             )}
                             <Button label={t('profileCancel')} variant="secondary" fullWidth onPress={() => setShelfSheetOpen(false)} style={styles.sheetCancel} />
-                        </View>
+                        </Reanimated.View>
                     </Pressable>
                 </Pressable>
             </Modal>
 
             <RatingPrompt
                 visible={ratingPromptOpen}
+                finishedCount={finishedCount}
                 bookTitle={book.title}
                 initial={rating?.mine}
                 onDone={value => { setRatingPromptOpen(false); if (value) void saveRating(value); }}
@@ -588,10 +709,16 @@ const styles = StyleSheet.create({
     statValueRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
 
     // Shelf status
-    statusBlock: { paddingHorizontal: Spacing.screen, marginTop: Spacing.lg, alignItems: 'center' },
+    statusBlock: { paddingHorizontal: Spacing.screen, marginTop: Spacing.xl, alignItems: 'center' },
     statusLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginBottom: Spacing.smd },
     statusLineIcon: { width: 18, height: 18 },
+    rewardAnchor: { position: 'absolute', left: 0, right: 0, top: -13, alignItems: 'center', zIndex: 2 },
     splitRow: { flexDirection: 'row', gap: 2 },
+    // Sits behind the main half, near its right end where the top edge is flat; the bottom
+    // 12dp (the clip's straight cut) hides behind the button.
+    peekFriend: { position: 'absolute', right: 58, bottom: 52 - 12 },
+    // Stands on the button's right end (above the chevron), pointing back at the label.
+    finishNudge: { position: 'absolute', right: 6, bottom: 52 - 3, zIndex: 1 },
     splitMain: {
         height: 52,
         flexDirection: 'row',
@@ -621,6 +748,8 @@ const styles = StyleSheet.create({
         borderWidth: 1,
     },
     myRating: { alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.md },
+    // Stands just right of the stars, feet on their baseline, pointing back at them.
+    rateNudge: { position: 'absolute', left: '100%', bottom: -2, marginLeft: Spacing.sm },
 
     // Sections: flat, separated by spacing only
     section: { paddingHorizontal: Spacing.screen, marginTop: Spacing.xl, gap: Spacing.smd },
@@ -669,3 +798,7 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(0, 0, 0, 0.55)',
     },
 });
+
+const PEEK_SIZE = 72;
+const RATE_NUDGE_TIMES = 2;
+const FINISH_NUDGE_DAYS = 14;

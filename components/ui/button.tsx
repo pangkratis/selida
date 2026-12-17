@@ -4,7 +4,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import type { ComponentProps } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { PressableScale } from './pressable-scale';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'destructive';
 
@@ -28,7 +29,7 @@ const HEIGHT = { md: 44, lg: 52 } as const;
 
 /**
  * The one button. Pill-shaped (shape lock: every control is `full`), 44 or 52
- * tall, pressed feedback, light haptic on primary, disabled/loading block presses.
+ * tall, eased press scale, light haptic on primary, disabled/loading block presses.
  */
 export function Button({
   label,
@@ -58,7 +59,8 @@ export function Button({
     : colors.text;
 
   return (
-    <Pressable
+    <PressableScale
+      pressedScale={0.98}
       onPress={() => {
         if (variant === 'primary' && Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         onPress();
@@ -68,14 +70,13 @@ export function Button({
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: inactive, busy: loading }}
-      style={({ pressed }) => [
+      style={[
         styles.base,
         {
           height: HEIGHT[size],
           paddingHorizontal: size === 'lg' ? Spacing.lg : Spacing.mdl,
           backgroundColor: fill,
-          opacity: inactive ? 0.5 : pressed ? 0.85 : 1,
-          transform: [{ scale: pressed ? 0.98 : 1 }],
+          opacity: inactive ? 0.5 : 1,
         },
         fullWidth && styles.fullWidth,
         style,
@@ -91,7 +92,7 @@ export function Button({
           </ThemedText>
         </View>
       )}
-    </Pressable>
+    </PressableScale>
   );
 }
 

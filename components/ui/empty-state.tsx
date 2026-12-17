@@ -1,4 +1,6 @@
+import { Mascot } from '@/components/mascot';
 import { ThemedText } from '@/components/themed-text';
+import type { MascotPick } from '@/constants/mascots';
 import { BorderRadius, mixHex, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,7 +9,9 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Button } from './button';
 
 type Props = {
-  icon: ComponentProps<typeof Ionicons>['name'];
+  icon?: ComponentProps<typeof Ionicons>['name'];
+  /** One of the clay friends instead of the icon disc (preferred for list and search empties). */
+  mascot?: MascotPick;
   title: string;
   body?: string;
   color?: string;
@@ -15,15 +19,19 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-/** Centered empty list placeholder: tinted icon disc, title, one line of body, optional action. */
-export function EmptyState({ icon, title, body, color, action, style }: Props) {
+/** Centered empty list placeholder: a clay friend (or tinted icon disc), title, one line of body, optional action. */
+export function EmptyState({ icon, mascot, title, body, color, action, style }: Props) {
   const { scheme, colors } = useTheme();
   const tint = color ?? colors.primary;
   return (
     <View style={[styles.wrap, style]}>
-      <View style={[styles.disc, { backgroundColor: mixHex(colors.surface, tint, scheme === 'dark' ? 0.22 : 0.14) }]}>
-        <Ionicons name={icon} size={28} color={tint} />
-      </View>
+      {mascot ? (
+        <Mascot {...mascot} size={MASCOT_SIZE} style={styles.mascot} />
+      ) : icon ? (
+        <View style={[styles.disc, { backgroundColor: mixHex(colors.surface, tint, scheme === 'dark' ? 0.22 : 0.14) }]}>
+          <Ionicons name={icon} size={28} color={tint} />
+        </View>
+      ) : null}
       <ThemedText type="title3" style={styles.center}>
         {title}
       </ThemedText>
@@ -37,9 +45,12 @@ export function EmptyState({ icon, title, body, color, action, style }: Props) {
   );
 }
 
+const MASCOT_SIZE = 96;
+
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xl, paddingHorizontal: Spacing.lg },
   disc: { width: 64, height: 64, borderRadius: BorderRadius.full, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.xs },
+  mascot: { marginBottom: Spacing.xs },
   center: { textAlign: 'center' },
   action: { marginTop: Spacing.sm },
 });

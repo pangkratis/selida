@@ -1,3 +1,4 @@
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { STAR_COLOR } from '@/components/star-rating';
 import { ThemedText } from '@/components/themed-text';
 import { BorderRadius, Colors, Elevation, Spacing } from '@/constants/theme';
@@ -184,13 +185,12 @@ export default function HorizontalBookShelf({
           }
           return (
             <Animated.View style={[{ width: cardWidth }, focus]}>
-              <Pressable
+              <PressableScale
                 onPress={() => onPressBook(item)}
                 onLongPress={() => { if (item.coverUrl) setPreviewCover(item.coverUrl); }}
                 delayLongPress={350}
                 accessibilityRole="button"
                 accessibilityLabel={[item.title, item.authors?.[0]].filter(Boolean).join(', ')}
-                style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
               >
                 <View style={[styles.coverFrame, elevation.card]}>
                   <Image
@@ -223,7 +223,7 @@ export default function HorizontalBookShelf({
                     </View>
                   )}
                 </View>
-              </Pressable>
+              </PressableScale>
             </Animated.View>
           );
         }}

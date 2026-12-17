@@ -1,3 +1,4 @@
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { ThemedText } from '@/components/themed-text';
 import { BorderRadius, Colors, Elevation, Spacing } from '@/constants/theme';
 import { Book } from '@/constants/types';
@@ -5,7 +6,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Image } from 'expo-image';
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FlatList, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { FlatList, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 type CompactBookGridProps = {
   books: Book[];
@@ -57,8 +58,8 @@ export default function CompactBookGrid({
       ListFooterComponent={ListFooterComponent}
       renderItem={({ item }) => {
         return (
-          <Pressable
-            style={({ pressed }) => [styles.gridCard, { width: cardWidth, opacity: pressed ? 0.85 : 1 }]}
+          <PressableScale
+            style={[styles.gridCard, { width: cardWidth }]}
             onPress={() => onPressBook(item)}
             accessibilityRole="button"
             accessibilityLabel={[item.title, item.authors?.[0]].filter(Boolean).join(', ')}
@@ -77,7 +78,7 @@ export default function CompactBookGrid({
             <ThemedText type="caption" muted style={styles.gridAuthor} numberOfLines={1}>
               {item.authors?.[0] || t('unknownAuthor')}
             </ThemedText>
-          </Pressable>
+          </PressableScale>
         );
       }}
       ItemSeparatorComponent={() => null}

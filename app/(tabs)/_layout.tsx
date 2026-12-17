@@ -137,8 +137,6 @@ export default function TabLayout() {
   const { t } = useTranslation();
   const colorScheme = useColorScheme();
   const theme = Colors[colorScheme ?? 'light'];
-  const { width: screenWidth } = useWindowDimensions();
-
   return (
     <Tabs
       tabBar={(props) => <FloatingTabBar {...props} />}
@@ -146,25 +144,22 @@ export default function TabLayout() {
         tabBarActiveTintColor: theme.tint,
         tabBarInactiveTintColor: theme.tabIconDefault,
         headerShown: false,
-        // Switching tabs slides whole pages, like a pager: the new screen comes
-        // in from the side of the tapped tab and pushes the old one out. Each
-        // screen's progress is -1 (left of the active tab), 0 (active) or 1
-        // (right); only the two screens involved animate (a skipped middle tab
-        // jumps without moving, so it never sweeps across the screen).
+        // Switching tabs is a quick crossfade, not a slide: tabs are peers, and people switch
+        // dozens of times a session, so it should feel instant (Emil Kowalski's animate-expo
+        // guidance; was a 400ms pager slide, before that 650ms). Opacity only, so it is also
+        // the reduce-motion behaviour.
         sceneStyleInterpolator: ({ current }) => ({
           sceneStyle: {
             backgroundColor: theme.background,
-            transform: [{
-              translateX: current.progress.interpolate({
-                inputRange: [-1, 0, 1],
-                outputRange: [-screenWidth, 0, screenWidth],
-              }),
-            }],
+            opacity: current.progress.interpolate({
+              inputRange: [-1, 0, 1],
+              outputRange: [0, 1, 0],
+            }),
           },
         }),
         transitionSpec: {
           animation: 'timing',
-          config: { duration: 400, easing: Easing.out(Easing.cubic) }, // 650 felt slow (owner, 2026-12-11)
+          config: { duration: 150, easing: Easing.bezier(0.23, 1, 0.32, 1) },
         },
       }}>
       <Tabs.Screen
