@@ -1,4 +1,5 @@
-import { Scenes, type Scene } from '@/constants/mascot-manifest';
+import { FriendNames, Scenes, type FriendName, type Scene } from '@/constants/mascot-manifest';
+import { affinity, Personalities } from '@/constants/mascot-personalities';
 import { claimNudgeBudget, resetNudgeSession } from '@/services/nudges';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AccessibilityInfo, Keyboard } from 'react-native';
@@ -103,10 +104,8 @@ let ambientPlaying = false;
 let lastNudge = 0;
 const skipCooldowns = () => __DEV__ && Rules.devSkipsCooldowns;
 
-/** Scenes a slot may play; the pick weighs them (personalities plug in here). */
-export type SceneWeigher = (scene: Scene, trigger: MascotEventName) => number;
-let weigh: SceneWeigher = () => 1;
-export function setSceneWeigher(fn: SceneWeigher) { weigh = fn; }
+/** A scene's weight: its friend's personality for this trigger and this kind of clip. */
+const weigh = (scene: Scene, trigger: MascotEventName) => affinity(scene.friend, trigger, scene.sheet.kind);
 
 function pickWeighted<T>(items: { item: T; weight: number }[]): T | null {
     const total = items.reduce((t, i) => t + Math.max(0, i.weight), 0);
@@ -155,6 +154,16 @@ export async function requestAmbient(slotId: string, trigger: MascotEventName): 
 export function ambientEnded() {
     ambientPlaying = false;
 }
+
+/**
+ * Picks a friend for an event by personality (weighted, with a little randomness).
+ * `can` filters who is able to (has the clips, may use the overlay, ...).
+ */
+export function pickFriend(event: MascotEventName, can: (f: FriendName) => boolean = () => true): FriendName | null {
+    return pickWeighted(FriendNames.filter(can).map(f => ({ item: f, weight: affinity(f, event) })));
+}
+
+export const mayUseOverlay = (f: FriendName) => Personalities[f].overlay;
 
 // ── Nudges ───────────────────────────────────────────────────────────────────
 

@@ -652,6 +652,16 @@ variant (e.g. book-details/nav-header back buttons), mood `Chip`s (tinted pills,
 ### Rendered mascot clips follow-ups (2026-12-16 trial)
 - Device feel-check of `SquarePeek` (books-grid empty search) not done yet; check sheet decode delay on first peek
   and sharpness on 3x phones (frames are 213 px wide shown at 128 dp, so slightly soft; re-render at 1.5x if needed).
-- Other four friends not modelled in 3D yet; same procedural approach should work for circle/triangle/tall/blob.
+- Done: all five friends modelled (tools/mascot). Peek/sleep sheets for circle/triangle/tall/blob rendered, not yet bundled.
 - Alpha video was ruled out for now: VP9/WebM alpha is Android-only, HEVC alpha needs Apple's encoder, and both need
   a native player (dev build). Animated WebP via expo-image works in Expo Go but can't pick frame ranges.
+
+### Mascot system follow-ups (2026-12-17)
+- Not yet checked on a device: the new clip player end callbacks (scheduleOnRN), SheetCache evictions, overlay
+  cheer position above the tab bar, idle detection via the root View capture responder.
+- The square sheets are 2060-2150 px wide (over 2048); re-pack them to 8 columns for low-end Android.
+- `blob-read` sheet has no source script (lost); rebuild it from the new models in tools/mascot/models.
+- Overlay can't show over native sheets (book details) or RN Modals; moments wait for them to close.
+- Not done yet: bundle peek/sleep for the other four friends and let personalities pick the book.cta friend;
+  walk / celebrate / hide clips (Phase 5); speech bubbles; mascot-to-mascot scenes; remote clip download.
+- Run `npx expo lint` on the Mac (can't run from the cloud).

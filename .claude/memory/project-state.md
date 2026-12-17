@@ -2330,3 +2330,46 @@ Round 4: section icons now BOOK_DETAILS_ICONS_3D (assets/images/icons/book-detai
   (`lastNudgeAt` from nudges.ts), 6 h global + 3 day per-scene cooldown (skipped in __DEV__ so a reload replays).
 - `components/friend-stage.tsx` → `<FriendStage place=... />`: asks on screen focus (+2.5 s), plays beats, slides
   90 dp + fades, aborts on interrupt, pointerEvents none. Test spot: Home greeting row right end ('home-greeting').
+
+## Mascot system (2026-12-17, plan: Claude Doc "Selida friends: mascot system plan")
+Supersedes the component names in the three sections above (SquarePeek, FriendGuide, FriendStage,
+friend-director, friend-clips/scenes are gone). Behaviour of every moment kept the same.
+- Flow: screen emits event → `services/mascot/events.ts` bus → `services/mascot/scheduler.ts` checks rules,
+  setting, Reduce Motion, personalities → a `MascotSlot` (in a screen) or `MascotOverlay` (global) plays.
+- `constants/mascot-manifest.ts`: every bundled sheet (`Clips.<friend>.<kind>`, kinds peek/sleep/point/read) with
+  cols, frame size, edge (bottom-cut / feet), faces, named segments, rest frame, still PNG; plus `Scenes`
+  (ambient scenes, list the slot ids they fit). `clipFor`, `friendsWith`. Still PNGs: `*-point-rest.png`,
+  `square-peek-rest.png` (cropped from frame 0 / 59 of the sheets).
+- `components/mascot/clip-player.tsx`: `useClipPlayer` (step queue: seg / repeat / hold, across sheets via
+  pos = sheet*1000 + frame, end callback via scheduleOnRN, no JS timers), `SheetLayer`, `ClipView` (holds sheets in
+  `services/mascot/sheet-cache.ts`, budget 3 decoded sheets, LRU evicts idle views to their still PNG).
+- Behaviours: `peek-friend.tsx` (any friend with peek+sleep), `nudge-friend.tsx` (point twice, then releases the
+  sheet and shows the still), `scene-friend.tsx` (ambient scene with slide/fade, interrupt prop).
+- `components/mascot/mascot-slot.tsx` `<MascotSlot id role=ambient|nudge|peek|still ... />`: registers with the
+  scheduler on focus (useFocusEffect), unregisters on blur, measureInWindow for overlay targeting. Slots in use:
+  home.greeting (still), home.stage (ambient; also user.idle / app.opened), home.stale (nudge, pre-claimed),
+  explore.search, profile.shelf.<status>, book.finish, book.stars (nudges), book.cta (peek, leaves on book.saved),
+  search.loading (still), search.empty (peek, whenOff still). EmptyState and the rating card keep `Mascot` /
+  `MascotCheer` directly.
+- `services/mascot/rules.ts`: every number (ambient calm 1/launch, 6 h, 3 d; lively 3, 1 h, 1 d; 60 s after a
+  nudge; reactions calm 6/launch 20 s gap, lively 12 / 8 s; overlay 2/launch; idle 45 s; quiet screens list;
+  dev skips cooldowns). AsyncStorage keys unchanged (`director:*`, `nudge:*`) so counts carried over.
+- Quiet: keyboard, `ui.quiet`/`ui.loud` events (RatingPrompt, AppDialog), quiet screens (from `screen.focused`,
+  emitted by the root layout on every pathname). No polling.
+- Events emitted: app.opened (root, cold + back from background), screen.focused (root), book.opened (book
+  details), book.saved / book.completed / wishlist.updated (`emitListChange` in book details + Profile menu),
+  book.rated (services/ratings.setMyRating), explore.opened (Explore focus), search.empty (books-grid),
+  user.idle (scheduler, 45 s without touches, from a capture-phase responder on the root View).
+- Setting: `services/mascot/settings.ts` Friends level lively / calm (default) / off (`selida.friendsLevel`),
+  Settings → Preferences → «Φιλαράκια» / Friends. `useFriendsStill()` = Reduce Motion or off. Off: no clips,
+  scenes, nudges, save-pop friends, overlay; greeting, rating card, empty shelves and empty search stay as stills.
+  The stale-reading card still shows when off (budget via claimNudgeBudget), its friend as a still.
+- Personalities: `constants/mascot-personalities.ts` (circle enthusiastic, square playful, triangle curious, tall
+  shy and never in the overlay, blob sleepy). `affinity(friend, event, kind)` weights scene picks and
+  `pickFriend` (overlay). Defaults chosen by Claude, person had not answered yet.
+- `components/mascot/mascot-overlay.tsx` mounted once in `app/_layout.tsx` after the Stack, pointerEvents none.
+  Today's moment: a friend (by personality) rises from the bottom edge with sparkles for ~2 s. goal.reached in
+  calm + lively (no goals exist yet), book.completed in lively only. Waits up to 20 s for quiet to end and for the
+  book details sheet to close (native sheets and RN Modals draw above the overlay).
+- Dev: long-press the Home greeting friend (__DEV__ only) → `mascot-debug.tsx` panel: fire any event, switch level,
+  reset all budgets/cooldowns, live scheduler state and decoded sheets.

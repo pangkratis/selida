@@ -88,7 +88,7 @@ export function PeekFriend({ friend, size = 128, delay = 250, sleepAfter = 5000,
     }, [away]);
 
     const onPress = () => {
-        if (!interactive || reduced || phase.current === 'leaving' || phase.current === 'hidden') return;
+        if (!interactive || reduced || !ready || phase.current === 'leaving' || phase.current === 'hidden') return;
         const { sheet, frame } = player.now();
         if (sheet === PEEK && frame < S.wave[0]) return; // still rising
         if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

@@ -8,6 +8,7 @@ import { loadThemePreference } from '@/services/theme-preference';
 import { emit } from '@/services/mascot/events';
 import { touched } from '@/services/mascot/scheduler';
 import { loadFriendsLevel } from '@/services/mascot/settings';
+import { MascotOverlay } from '@/components/mascot/mascot-overlay';
 import '@/services/i18n';
 import { Stack, usePathname, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -214,6 +215,8 @@ function Root() {
         }}
       />
       </Stack>
+      {/* Friends' global front layer: never takes touches. */}
+      <MascotOverlay screen={pathname ?? '/'} />
       {!overlayHidden && (
         <SplashOverlay ready={!isLoading} onHidden={() => setOverlayHidden(true)} />
       )}
