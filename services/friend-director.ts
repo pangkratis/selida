@@ -1,4 +1,4 @@
-import { SCENES, type Scene, type ScenePlace } from '@/constants/friend-scenes';
+import { Scenes, type Scene } from '@/constants/mascot-manifest';
 import { lastNudgeAt } from '@/services/nudges';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AccessibilityInfo, Keyboard } from 'react-native';
@@ -39,7 +39,7 @@ export function shouldInterrupt() {
 }
 
 /** Asks for a scene at `place`. Returns one (and books it) or null. Call sceneEnded() after. */
-export async function requestScene(place: ScenePlace): Promise<Scene | null> {
+export async function requestScene(place: string): Promise<Scene | null> {
     if (playing || shownThisSession >= MAX_PER_SESSION || shouldInterrupt()) return null;
     if (Date.now() - lastNudgeAt() < AFTER_NUDGE) return null;
     if (await AccessibilityInfo.isReduceMotionEnabled()) return null;
@@ -50,8 +50,8 @@ export async function requestScene(place: ScenePlace): Promise<Scene | null> {
             if (now - last < GLOBAL_COOLDOWN) return null;
         }
         const candidates: Scene[] = [];
-        for (const scene of SCENES) {
-            if (!scene.places.includes(place)) continue;
+        for (const scene of Scenes) {
+            if (!scene.slots.includes(place)) continue;
             if (!__DEV__) {
                 const at = Number((await AsyncStorage.getItem(KEY + scene.id)) ?? 0);
                 if (now - at < SCENE_COOLDOWN) continue;

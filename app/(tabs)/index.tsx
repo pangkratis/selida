@@ -299,7 +299,7 @@ export default function HomeScreen() {
                 </View>
               </View>
               {/* Ambient friend scene spot (friend-director decides; rare, decorative). */}
-              <FriendStage place="home-greeting" height={76} style={styles.greetingStage} />
+              <FriendStage place="home.stage" height={76} style={styles.greetingStage} />
             </View>
 
             {/* Nudge: a Reading-shelf book untouched for a week (rare, see the component). */}
