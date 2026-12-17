@@ -39,7 +39,7 @@ export default function RatingPrompt({ visible, bookTitle, initial, finishedCoun
     const [burst, setBurst] = useState(0);
 
     useEffect(() => { if (visible) { setValue(initial ?? 0); setBurst(0); } }, [visible, initial]);
-    // No ambient friend scenes while this prompt is up (services/friend-director).
+    // No ambient friend scenes while this prompt is up (ui.quiet, services/mascot/scheduler).
     useEffect(() => {
         if (!visible) return;
         emit('ui.quiet', { reason: 'rating-prompt' });

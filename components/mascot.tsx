@@ -1,5 +1,6 @@
 import { FriendColors, Mascots, type MascotPick } from '@/constants/mascots';
 import { EASE_IN_OUT, EASE_OUT } from '@/constants/motion';
+import { useFriendsStill } from '@/services/mascot/settings';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useEffect, useRef } from 'react';
@@ -8,7 +9,6 @@ import Animated, {
     cancelAnimation,
     ReduceMotion,
     useAnimatedStyle,
-    useReducedMotion,
     useSharedValue,
     withDelay,
     withRepeat,
@@ -34,6 +34,7 @@ type Props = MascotPick & {
     hopKey?: number;
     /** Makes the friend tappable: it hops with a light haptic, then calls this. */
     onPress?: () => void;
+    onLongPress?: () => void;
     style?: StyleProp<ViewStyle>;
 };
 
@@ -42,8 +43,8 @@ type Props = MascotPick & {
  * stays planted. Reduce motion: fades in and stays still; pose changes still show.
  * Decorative unless `onPress` is set.
  */
-export function Mascot({ friend, pose, size = 64, idle = 'breathe', enter = 'pop', delay = 80, hopKey, onPress, style }: Props) {
-    const reduced = useReducedMotion();
+export function Mascot({ friend, pose, size = 64, idle = 'breathe', enter = 'pop', delay = 80, hopKey, onPress, onLongPress, style }: Props) {
+    const reduced = useFriendsStill();
     const opacity = useSharedValue(enter === 'none' ? 1 : 0);
     const y = useSharedValue(reduced || enter === 'none' ? 0 : enter === 'peek' ? size * 0.35 : 14);
     const squash = useSharedValue(1);
@@ -119,6 +120,7 @@ export function Mascot({ friend, pose, size = 64, idle = 'breathe', enter = 'pop
                 if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 onPress();
             }}
+            onLongPress={onLongPress}
         >
             {body}
         </Pressable>
@@ -160,7 +162,7 @@ function Spark({ i, progress, radius, dot }: { i: number; progress: SharedValue<
  * nothing with reduce motion on. Put it inside a positioned box the size of the area.
  */
 export function Sparkles({ playKey = 0, radius = 70, dot = 7, delay = 0, playOnMount = true }: { playKey?: number; radius?: number; dot?: number; delay?: number; playOnMount?: boolean }) {
-    const reduced = useReducedMotion();
+    const reduced = useFriendsStill();
     const progress = useSharedValue(0);
     const mounted = useRef(false);
 

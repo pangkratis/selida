@@ -1,5 +1,5 @@
 import { emit } from '@/services/mascot/events';
-import { FriendGuide } from '@/components/friend-guide';
+import { MascotSlot } from '@/components/mascot/mascot-slot';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { useSession } from '@/app/ctx';
 import HorizontalBookShelf from '@/components/horizontal-book-shelf';
@@ -160,7 +160,7 @@ export default function ExploreScreen() {
           <View>
           {/* Nudge: the first couple of visits, the blue square stands on the field's right end
               and points at it; it fades as soon as the field is used. */}
-          <FriendGuide friend="square" toward="left" height={52} nudgeKey="explore-search" maxTimes={2}
+          <MascotSlot id="explore.search" role="nudge" friend="square" toward="left" height={52} nudge={{ key: 'explore-search', maxTimes: 2 }}
             whenSpent="hide" delay={700} done={active} style={styles.searchNudge} />
           <Pressable
             style={[

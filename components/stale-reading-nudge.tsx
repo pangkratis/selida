@@ -1,11 +1,11 @@
 import { useSession } from '@/app/ctx';
-import { FriendGuide } from '@/components/friend-guide';
+import { MascotSlot } from '@/components/mascot/mascot-slot';
 import { ThemedText } from '@/components/themed-text';
 import { BorderRadius, Spacing } from '@/constants/theme';
 import { Book } from '@/constants/types';
 import { useTheme } from '@/hooks/use-theme';
 import { logError } from '@/services/errorLog';
-import { claimNudge } from '@/services/mascot/scheduler';
+import { claimNudgeBudget } from '@/services/nudges';
 import { supabase } from '@/services/supabaseConfig';
 import { logUserActivity } from '@/services/userActivity';
 import { Image } from 'expo-image';
@@ -22,7 +22,7 @@ type Entry = { bookId: string; status?: string; addedAt?: any };
 
 /**
  * Home nudge: a book on the Reading shelf that hasn't been opened for a week gets a small
- * card under the greeting, with the green friend pointing at it. Rare: twice per book
+ * card under the greeting, with the green friend pointing at it (slot home.stale). Rare: twice per book
  * ever, once per app launch (services/nudges). Nothing shows otherwise.
  */
 export function StaleReadingNudge({ entries }: { entries: Entry[] }) {
@@ -65,7 +65,7 @@ export function StaleReadingNudge({ entries }: { entries: Entry[] }) {
                     .filter(b => now - b.touched > STALE_DAYS * DAY)
                     .sort((a, b) => a.touched - b.touched);
                 for (const candidate of stale) {
-                    if (!(await claimNudge(`stale-${candidate.id}`, 2))) continue;
+                    if (!(await claimNudgeBudget(`stale-${candidate.id}`, 2))) continue;
                     const { data: row } = await supabase.from('books').select('*').eq('id', candidate.id).maybeSingle();
                     if (alive && row) setBook(row as Book);
                     return;
@@ -103,7 +103,7 @@ export function StaleReadingNudge({ entries }: { entries: Entry[] }) {
                 {/* Room for the friend, who stands at the card's right end pointing back at the book. */}
                 <View style={styles.friendSlot} />
             </Pressable>
-            <FriendGuide friend="tall" toward="left" height={64} delay={700} style={styles.friend} />
+            <MascotSlot id="home.stale" role="nudge" friend="tall" nudge={null} toward="left" height={64} delay={700} style={styles.friend} />
         </Reanimated.View>
     );
 }

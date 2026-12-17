@@ -1,5 +1,6 @@
 import { Mascots, type TrianglePose } from '@/constants/mascots';
 import { EASE_IN_OUT, EASE_OUT } from '@/constants/motion';
+import { useFriendsStill } from '@/services/mascot/settings';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
@@ -8,7 +9,6 @@ import Animated, {
     cancelAnimation,
     ReduceMotion,
     useAnimatedStyle,
-    useReducedMotion,
     useSharedValue,
     withDelay,
     withRepeat,
@@ -46,7 +46,7 @@ type Gesture = 'hop' | 'bigHop' | 'tilt' | 'wiggle' | 'point' | 'please' | 'nod'
  * Decorative: hidden from screen readers, ignores touches.
  */
 export function MascotCheer({ size = 96, rating = 0 }: { size?: number; rating?: number }) {
-    const reduced = useReducedMotion();
+    const reduced = useFriendsStill();
     const [pose, setPose] = useState<TrianglePose>('hop');
     const opacity = useSharedValue(0);
     const y = useSharedValue(reduced ? 0 : 24);

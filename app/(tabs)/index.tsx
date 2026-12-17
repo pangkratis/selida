@@ -6,9 +6,9 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { getBookType } from '@/constants/book-types';
 import { Icons3D } from '@/constants/icons3d';
-import { Mascot } from '@/components/mascot';
+import { MascotDebug } from '@/components/mascot/mascot-debug';
 import { StaleReadingNudge } from '@/components/stale-reading-nudge';
-import { FriendStage } from '@/components/friend-stage';
+import { MascotSlot } from '@/components/mascot/mascot-slot';
 import { BorderRadius, Colors, Elevation, Spacing, toTransparent } from '@/constants/theme';
 import { Book } from '@/constants/types';
 import { HomeScrollContext, HomeScrollContextValue, HomeScrollListener } from '@/hooks/home-scroll-context';
@@ -192,6 +192,7 @@ export default function HomeScreen() {
   const theme = Colors[colorScheme];
   const [refreshing, setRefreshing] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [debugOpen, setDebugOpen] = useState(false);
   const [readingListEntries, setReadingListEntries] = useState<ReadingEntry[]>([]);
   const [dynamicPlan, setDynamicPlan] = useState<DynamicPlan | null>(null);
   const [revealedCount, setRevealedCount] = useState(INITIAL_REVEALED);
@@ -288,7 +289,8 @@ export default function HomeScreen() {
             <View style={[styles.header, { paddingTop: insets.top + Spacing.md }]} accessible accessibilityRole="header"
               accessibilityLabel={firstName ? `${t(greeting.key)}, ${firstName}` : t(greeting.key)}>
               <View style={styles.greetingRow}>
-                <Mascot friend="circle" pose={greeting.pose} size={GREETING_MASCOT} hopKey={refreshKey} onPress={() => {}} />
+                <MascotSlot id="home.greeting" role="still" friend="circle" pose={greeting.pose} size={GREETING_MASCOT} hopKey={refreshKey}
+                  onPress={() => {}} onLongPress={__DEV__ ? () => setDebugOpen(true) : undefined} />
                 <View style={styles.greetingText}>
                   <ThemedText type={firstName ? 'title3' : 'title1'} style={firstName ? { color: theme.textMuted } : undefined}>
                     {firstName ? `${t(greeting.key)},` : t(greeting.key)}
@@ -298,8 +300,8 @@ export default function HomeScreen() {
                   ) : null}
                 </View>
               </View>
-              {/* Ambient friend scene spot (friend-director decides; rare, decorative). */}
-              <FriendStage place="home.stage" height={76} style={styles.greetingStage} />
+              {/* Ambient friend scene spot (the mascot scheduler decides; rare, decorative). */}
+              <MascotSlot id="home.stage" role="ambient" height={76} style={styles.greetingStage} />
             </View>
 
             {/* Nudge: a Reading-shelf book untouched for a week (rare, see the component). */}
@@ -379,6 +381,7 @@ export default function HomeScreen() {
             style={styles.fadeBottom}
           />
         </View>
+        {__DEV__ ? <MascotDebug visible={debugOpen} onClose={() => setDebugOpen(false)} /> : null}
       </SafeAreaView>
     </HomeScrollContext.Provider>
   );

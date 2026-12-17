@@ -2,8 +2,7 @@ import { emit } from '@/services/mascot/events';
 import { useSession } from '@/app/ctx';
 import CompactBookGrid from '@/components/compact-book-grid';
 import { ThemedText } from '@/components/themed-text';
-import { Mascot } from '@/components/mascot';
-import { SquarePeek } from '@/components/mascot-clip';
+import { MascotSlot } from '@/components/mascot/mascot-slot';
 import { EmptyState } from '@/components/ui/empty-state';
 import { NavHeader } from '@/components/ui/nav-header';
 import { BorderRadius, Colors, Spacing, toTransparent } from '@/constants/theme';
@@ -129,14 +128,14 @@ export default function BooksGridScreen() {
         {loading ? (
           <View style={styles.center}>
             {/* The square friend bobs while results load (still with reduce motion). */}
-            <Mascot friend="square" pose="idle" size={72} idle="bob" enter="peek" delay={150} />
+            <MascotSlot id="search.loading" role="still" friend="square" pose="idle" size={72} idle="bob" enter="peek" delay={150} />
             <ThemedText type="subhead" muted>{t('listFinding')}</ThemedText>
           </View>
         ) : books.length === 0 ? (
           mode === 'search' ? (
             <View style={styles.empty}>
               {/* Trial (2026-12-16): rendered clip of the square peeking over the card, dozing off after a while. */}
-              <SquarePeek size={128} style={styles.peek} />
+              <MascotSlot id="search.empty" role="peek" friend="square" size={128} whenOff="still" style={styles.peek} />
               <View style={[styles.peekCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
                 <EmptyState
                   title={t('emptySearchTitle', { query: queryText })}

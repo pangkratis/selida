@@ -18,7 +18,7 @@ import { logUserActivity } from '@/services/userActivity';
 import FeedbackButton from '@/components/feedback-button';
 import RatingPrompt from '@/components/rating-prompt';
 import ReaderProfileCard from '@/components/reader-profile-card';
-import { FriendGuide } from '@/components/friend-guide';
+import { MascotSlot } from '@/components/mascot/mascot-slot';
 import { ShelfFriends } from '@/constants/mascots';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -384,7 +384,8 @@ export default function ProfileScreen() {
                                     // Empty shelf: its friend, one calm line and a way to find a book.
                                     <View style={{ marginHorizontal: Spacing.screen, flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: theme.border }}>
                                         {/* Nudge: the shelf's friend points at "Find a book" (a few times ever, then just stands there). */}
-                                        <FriendGuide friend={ShelfFriends[shelf.status].friend} toward="right" height={72} nudgeKey={`shelf-${shelf.status}`} maxTimes={3} delay={500} />
+                                        <MascotSlot id={`profile.shelf.${shelf.status}`} role="nudge" friend={ShelfFriends[shelf.status].friend} toward="right" height={72}
+                                            nudge={{ key: `shelf-${shelf.status}`, maxTimes: 3 }} delay={500} />
                                         <View style={{ flex: 1, alignItems: 'flex-start', gap: Spacing.sm }}>
                                             <ThemedText type="subhead" muted>{shelf.empty}</ThemedText>
                                             <Button label={t('emptyFindBook')} variant="secondary" size="md" onPress={() => router.navigate('/explore')} />

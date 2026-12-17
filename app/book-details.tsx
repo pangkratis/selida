@@ -23,8 +23,7 @@ import * as Haptics from 'expo-haptics';
 import Reanimated, { FadeIn, ReduceMotion, SlideInDown, useReducedMotion } from 'react-native-reanimated';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { StatusReward, type RewardKind } from '@/components/status-reward';
-import { SquarePeek } from '@/components/mascot-clip';
-import { FriendGuide } from '@/components/friend-guide';
+import { MascotSlot } from '@/components/mascot/mascot-slot';
 import { retireNudge } from '@/services/nudges';
 import { Duration, EASE_OUT, EASE_SHEET, RewardDuration } from '@/constants/motion';
 import { Image } from 'expo-image';
@@ -446,22 +445,27 @@ export default function BookDetailsScreen() {
                         <View style={styles.splitRow}>
                             {/* Drawn first so the button covers its bottom edge; never takes touches. */}
                             {peekFriend !== 'off' && (
-                                <SquarePeek
+                                <MascotSlot
+                                    id="book.cta"
+                                    role="peek"
+                                    friend="square"
                                     size={PEEK_SIZE}
                                     delay={700}
                                     interactive={false}
                                     away={peekFriend === 'leaving'}
+                                    leaveOn="book.saved"
                                     onGone={() => setPeekFriend('off')}
                                     style={styles.peekFriend}
                                 />
                             )}
                             {finishNudge && status === 'reading' && book && (
-                                <FriendGuide
+                                <MascotSlot
+                                    id="book.finish"
+                                    role="nudge"
                                     friend="tall"
                                     toward="left"
                                     height={56}
-                                    nudgeKey={`finish-${book.id}`}
-                                    maxTimes={2}
+                                    nudge={{ key: `finish-${book.id}`, maxTimes: 2 }}
                                     whenSpent="hide"
                                     delay={900}
                                     style={styles.finishNudge}
@@ -508,12 +512,13 @@ export default function BookDetailsScreen() {
                                 <StarRating value={rating?.mine ?? 0} size={26} gap={8} onChange={v => void saveRating(v)}
                                     emptyColor={mixHex(theme.surface, theme.textMuted, 0.45)} />
                                 {rateNudge !== 'off' && book && (
-                                    <FriendGuide
+                                    <MascotSlot
+                                        id="book.stars"
+                                        role="nudge"
                                         friend="triangle"
                                         toward="left"
                                         height={58}
-                                        nudgeKey={`rate-${book.id}`}
-                                        maxTimes={RATE_NUDGE_TIMES}
+                                        nudge={{ key: `rate-${book.id}`, maxTimes: RATE_NUDGE_TIMES }}
                                         whenSpent="hide"
                                         done={rateNudge === 'done'}
                                         style={styles.rateNudge}
