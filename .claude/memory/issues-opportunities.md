@@ -292,6 +292,13 @@ couldn't. Four gaps, all now closed (`sql/migration_16_app_events.sql` + `servic
   service_role key, which this tool doesn't have. Harmless (no real data attached); remove via
   Dashboard → Authentication → Users whenever convenient, alongside the earlier leftover pair.
 
+### 0p. Mascot follow-ups (2026-12-16)
+- Pose swap idle/hop is an instant image swap; if it feels jumpy on device, crossfade the two images instead.
+- Done 2026-12-16: Home greeting friend, finished celebration (sparkles + count + Done), empty states (Profile shelves, search, lists), save pop + loading friends. Still open: offline/error friend; Profile "reading progress friends" row (person skipped it for now); Profile ShelvesSkeleton could get a friend too.
+- The circle/square/tall/blob PNGs were fit one by one (not a shared body scale like the triangle), so a pose swap (e.g. greeting at a time boundary) may change size slightly. Only matters if poses start swapping live.
+- `ratingSkip` locale key is unused since the rating card got a single Done/Save button.
+- Home pull-to-refresh: the friend hops when refresh starts; RefreshControl itself is still the native spinner (a custom peeking pull indicator would need a custom refresh header).
+
 ### 0o. Expo web dev server crashes on any web request (found 2026-12-11)
 `app.json` web.output='static' makes Metro server-render routes in Node; Supabase auth's
 AsyncStorage touches `window` → `ReferenceError: window is not defined` and the whole dev server
@@ -633,3 +640,18 @@ variant (e.g. book-details/nav-header back buttons), mood `Chip`s (tinted pills,
 - FIXED 2026-12-16: muted subhead/footnote/caption default to 400 in ThemedText (explicit fontWeight still wins).
 - PARTLY FIXED 2026-12-16: feedback modal + country picker headers are ThemedText title2. app-dialog and rating-prompt titles still 20pt raw; country rows still raw <Text>.
 - 2026-12-16: display/title1 line heights raised to ~1.25 (43/35) for accent headroom; still not checked on a device.
+
+### Motion follow-ups (2026-12-16 motion pass, not done)
+- DONE 2026-12-16 (150ms crossfade): Tab switch slides pages 400ms; animate-expo guidance says tabs (100+/day) should not slide. Options: 'none', or a 150ms crossfade. Owner chose the slide on 2026-12-11, so ask before changing.
+- DONE 2026-12-16 (Profile shelves only; reader-profile-card LayoutAnimation still open): Book moving lists in Profile shelves has no bridge (item just jumps between shelves); Reanimated itemLayoutAnimation / LinearTransition on the shelf rows could fix it. reader-profile-card still uses LayoutAnimation (easeInEaseOut preset = ease-in, and Android-flaky).
+- PARTLY DONE 2026-12-16 (Profile status sheet rises, app-dialog curve fixed, rating prompt pops in; cover previews unchanged): Other modals (cover preview, Profile status modal, app-dialog) still use Modal animationType fade only; could reuse the SlideInDown sheet pattern for bottom-anchored ones.
+- Skeleton pulses use core Animated (700ms loops); fine, but could move to Reanimated CSS animation.
+- DONE 2026-12-16 (star pop + save rewards): Rating stars / "marked as finished" are the rare moments where a small delight beat (star scale pop, success haptic) is allowed.
+- Pull to refresh on Home is the native RefreshControl; keep it.
+
+### Rendered mascot clips follow-ups (2026-12-16 trial)
+- Device feel-check of `SquarePeek` (books-grid empty search) not done yet; check sheet decode delay on first peek
+  and sharpness on 3x phones (frames are 213 px wide shown at 128 dp, so slightly soft; re-render at 1.5x if needed).
+- Other four friends not modelled in 3D yet; same procedural approach should work for circle/triangle/tall/blob.
+- Alpha video was ruled out for now: VP9/WebM alpha is Android-only, HEVC alpha needs Apple's encoder, and both need
+  a native player (dev build). Animated WebP via expo-image works in Expo Go but can't pick frame ranges.

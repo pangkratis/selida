@@ -597,6 +597,18 @@ hex). Uses the app's own theme tokens throughout.
   `get_genre_subject_headings`), falling back to trending only with no picks.
 - Continue button text: "Continue" if any personalization selected, "Skip" otherwise
 
+### Mascot cast — first moment in the app (2026-12-16, uncommitted, awaiting device check)
+- Cast ("Selida friends", art made in Higgsfield, all poses in project files mascot/mascots/): smooth matte clay basic shapes, dot eyes + blush, no nose, no accessories, one per logo colour: yellow circle (big, warm host), blue square, purple blob (dreamy), green tall one (shy), red triangle (smallest, curious).
+- First use: `components/mascot-cheer.tsx` (red triangle) sits on the top edge of `components/rating-prompt.tsx`, so it shows whenever a book is marked finished (book details + Profile menu). Takes `rating`. Enters with a hop, breathes the whole time. Unrated: points at the stars after ~1s, then random gestures every 2-3.4s (please with bounces, point, tilt, wiggle). Rated: 5 double hop + success haptic, 4 hop + light haptic, 3 nod, 1-2 sympathetic slump ("aww"); then rarer idle gestures. Springs for tilts/leans, squash on landings, all pivoting at the feet. Reduce motion: pose swaps only, slower.
+- Images: `assets/images/mascots/triangle-{idle,hop,point,please,aww}.png` (360px, same body scale, bottom-aligned so poses swap without jumping), mapped in `constants/mascots.ts` (`TrianglePose`).
+- New copy: `ratingPromptFinished` (EN "Book finished", EL «Το βιβλίο ολοκληρώθηκε») above "How was it?".
+- **Round 2 (2026-12-16, uncommitted): the friends spread through the app.** All poses now bundled: `assets/images/mascots/{circle-idle,circle-welcome,circle-sleepy,square-idle,square-proud,tall-idle,tall-wave,blob-idle,blob-sleepy,triangle-*}.png`; `constants/mascots.ts` has `Friend`, `MascotPick` (friend + its own pose), `FriendColors` (logo colours) and `ShelfFriends` (reading = tall wave, wishlist = circle welcome, completed = blob sleepy).
+  - `components/mascot.tsx`: `Mascot` (one friend; idle 'breathe'|'bob'|'none', enter 'pop'|'peek'|'none', `hopKey` to hop, `onPress` makes it tappable with a hop + light haptic; reduce motion = fade only) and `Sparkles` (12 logo-colour dots burst from the centre, ~0.8s, replays on `playKey`, nothing with reduce motion).
+  - Finished celebration (`rating-prompt.tsx`): sparkle burst as the triangle lands and again on 5 stars; green line on top is now "That's N books finished" (N ≥ 2, `ratingFinishedCount_one/_other`), "Your first finished book in Selida" (N = 1) or "Book finished" (unknown). New prop `finishedCount`: book-details fetches a head count of completed rows when finishing; Profile counts finishedBooks + this one. Skip/Save pair replaced by one full-width button: grey "Done" (closes, no rating; `ratingDone`) until rated, then green "Save". Tapping outside still skips. `ratingSkip` key now unused.
+  - Home greeting (`app/(tabs)/index.tsx`): clay weather icon replaced by the yellow circle at 52pt (`GREETING_MASCOT`): welcome/wave before noon, idle afternoon/evening, sleepy 22:00–05:00 (pose from `getGreeting()`). Breathes, hops when tapped and on pull to refresh (`hopKey={refreshKey}`). Icons3D sun/sunCloud/moon no longer used on Home.
+  - Empty states: `EmptyState` takes `mascot` instead of `icon` (96pt). Search no-results (books-grid mode 'search'): blue square, "Nothing found for “q”", tip line, "Search again" (router.back). Personal lists in book-list: shelf friend + profileNoX title/hint + "Find a book" (router.navigate('/explore')). Other empty lists: blob + "Check back a little later." Profile empty shelves: bordered row with the shelf friend (64pt), hint and a secondary "Find a book" button (old dashed tile removed).
+  - Small touches: `status-reward.tsx` now pops the shelf's friend (40pt) beside the icon on wishlist/reading saves (~1.1s, reduce motion = fade). Loading in books-grid / book-list: a bobbing friend (square for search, shelf friend or circle for lists) above "Finding books…" instead of ActivityIndicator.
+
 ### Book Details (book-details.tsx) — Complete
 - Form sheet modal (`sheetAllowedDetents: [0.72, 1.0]`, native `presentation:'formSheet'` via
   `app/_layout.tsx`'s `Stack.Screen`, react-native-screens ~4.16)
@@ -2256,3 +2268,65 @@ Novel book type now uses its own clay icon BOOK_TYPE_ICONS_3D.novel (open purple
 assets/images/icons/book-types/novel.png); books.png stays for Reading. GENRE_ICONS_3D.literature still books.png.
 Round 3: split button softened (owner: solid green too strong): fill mixHex(surface, primary, .16 light / .24 dark), text primaryDark (light) / primaryLight (dark). Owner OK with drifting away from emoji-like icons toward more creative sculptural clay objects.
 Round 4: section icons now BOOK_DETAILS_ICONS_3D (assets/images/icons/book-details/: mood-jar, door-book, library-card); Novel icon = open book becoming a winding road (old open purple book in _removed-2026-12-16/book-types-novel-v1/).
+
+## Motion pass (2026-12-16, uncommitted, Emil Kowalski's animate-expo guidance)
+- Tokens in `constants/motion.ts`: EASE_OUT bezier(0.23,1,0.32,1), EASE_IN_OUT, EASE_SHEET bezier(0.32,0.72,0,1); Duration press 120 / fade 220 / sheet 300; PRESS_SCALE 0.97. Never ease-in, only transform/opacity, reduce motion drops movement but keeps fades.
+- `components/ui/pressable-scale.tsx`: Reanimated press scale (UI thread, press-in feedback, ReduceMotion.System, pressRetentionOffset 20). Replaces the old opacity dim on: Explore genre tiles, Home Recommended (featured) cards, HorizontalBookShelf covers, CompactBookGrid cards, book-details split button (0.98 main / 0.94 chevron) and "Change list" pill, and the shared `Button` (0.98, was an instant scale + 0.85 opacity). This brings back the card press-scale removed in the 2026-09-02 Profile rewrite.
+- Home shelves (PagedShelfSection, Recently viewed) fade in (220ms ease-out) where the skeleton was.
+- Home and Profile skeleton pulses stop when reduce motion is on (static grey).
+- Book-details list sheet: panel rises with SlideInDown 300ms EASE_SHEET while the Modal backdrop fades; selection haptic when picking a different list.
+- Not changed: tab switch slide (owner tuned to 400ms; skill says tabs shouldn't slide, see issues file).
+- Round 2 (2026-12-16, owner asked to apply the follow-ups):
+  - Tabs: 150ms opacity crossfade (EASE_OUT) replaces the 400ms pager slide in app/(tabs)/_layout.tsx.
+  - Profile shelves: covers wrapped in Reanimated.View with POP_IN entering, FadeOut 150 exiting, LinearTransition 250 EASE_IN_OUT layout, inside LayoutAnimationConfig skipEntering (no pop on first paint). Skeleton now shows on the first load only (loadedOnce ref), so realtime reloads keep shelves on screen and a moved book glides between them.
+  - Profile status menu: SlideInDown sheet, same as book-details.
+  - RatingPrompt card pops in (POP_IN keyframe, 200ms from 95%). AppDialog: exit no longer ease-in, scale 0.92 -> 0.95.
+  - StarRating (tappable): selection haptic per change, newly filled stars pop 1 -> 1.22 -> 1.
+  - Book details save rewards (`components/status-reward.tsx`, ~600ms, played over the status line's small clay icon): Wishlist heart pops and floats off; Reading books drop in, tilt and settle; Finished check grows with a ring of 8 accent dots. Haptic moved from button press to save success (Light impact; Success notification for Finished). Rating prompt opens after the reward (600ms; 300ms with reduce motion). Reduce motion: icon fade only.
+
+### Rendered mascot clips trial (2026-12-16, uncommitted)
+- `components/mascot-clip.tsx` → `SquarePeek`: the blue square as Blender-rendered clips (24 fps), played from
+  sprite sheets (`assets/images/mascots/clips/square-{peek,sleep}-sheet.webp`, 10 cols, 213x171 frames + 2px gutter)
+  with Reanimated stepping a frame shared value on the UI thread. Works in Expo Go (expo-image + Reanimated only).
+- Segments: peek 0-59 (rises from behind the edge, waves), wave 21-59, doze 0-19, snore 20-42 (loops, floating z),
+  wake 43-71 (startled hop, wiggle). Flow: peek → awake 5 s → dozes and snores; tap = wake (asleep) or wave (awake),
+  light haptic. Reduce motion: static `square-rest.png`.
+- Frames' bottom edge is a straight cut through the body: place the clip directly above a card, card drawn after it
+  with -1 margin overlap, so the friend peeks from behind the card.
+- Used in ONE place: `app/books-grid.tsx` search "nothing found" state (EmptyState now sits inside a hairline
+  bordered card with SquarePeek above it). Loading state still uses the PNG `Mascot`.
+- 3D model is procedural (Blender script in Claude project files mascot/clips/square-blender.py): beveled cube,
+  sphere eyes/blush/arms/feet, curve mouth; separate parts = rig by construction. Re-render with bpy 5.3 (pip `bpy`).
+- Also on book details (same day, person asked): `SquarePeek` (72dp, non-interactive) peeks over the main half of
+  the "Save to wishlist" split button, only after the list status loaded and the book is on no list, once per visit
+  (`peekFriend` state off/on/leaving). Saving → `away`: happy hop (wake clip) then sinks (peek frames 20→0) and
+  unmounts. Snoring stops after 4 loops (lies still asleep). statusBlock marginTop lg → xl to give it headroom.
+
+### Friends as guides / nudges (2026-12-16, uncommitted)
+- All five friends now exist as procedural Blender models (Claude project files mascot/clips/friends.py,
+  FRIEND=square|circle|triangle|tall|blob). New clip `point` (56 f, full body, points right; mirror for left):
+  0-19 reach, 20-35 two taps (loopable), 36-55 back to rest. Peek/sleep rendered for all five too, but only the
+  sheets a screen uses are bundled (`constants/friend-clips.ts` is the registry; sheets in assets/images/mascots/clips).
+- `components/friend-guide.tsx` → `FriendGuide`: plays point twice (3.5 s apart) then stands; pointerEvents none;
+  reduce motion = still frame (pointing if the nudge is on). `services/nudges.ts` → `claimNudge(key, maxTimes)`:
+  once per app session per key and maxTimes ever (AsyncStorage `nudge:<key>`); `retireNudge` when it did its job.
+- Nudge 1, book details: finished book with no own rating → red triangle stands right of the stars pointing at them
+  (`rate-<bookId>`, max 2, waits for RatingPrompt to close, fades out once rated).
+- Nudge 2, Profile empty shelves: the shelf friend (tall / circle / blob) points at "Find a book" (`shelf-<status>`,
+  max 3, then just stands there). Replaced the PNG Mascot there.
+- `SheetLayer` (mascot-clip.tsx) is the shared sprite primitive.
+- More nudges (same day, person approved): (3) book details, reading 14+ days (userActivity add_to_reading or
+  readingList.addedAt) → tall friend stands on the split button's right end pointing at "Mark as finished"
+  (`finish-<bookId>`, max 2). (4) Explore: square stands on the search pill pointing at it, fades on focus/typing
+  (`explore-search`, max 2). (5) Home: `components/stale-reading-nudge.tsx` card under the greeting for a Reading
+  book not opened (view_details/add_to_reading) in 7 days, tall friend pointing at it (`stale-<bookId>`, max 2);
+  strings staleNudgeTitle/Body. FriendGuide's nudgeKey is optional when the caller already claimed the nudge.
+
+### Friend director + ambient scenes (2026-12-16, uncommitted)
+- `constants/friend-scenes.ts`: scene library (id, friend, sheet, mood, places, beats; a beat can `slide` in/out).
+  First scene `blob-reads` (blob-read-sheet.webp, 120 f): walks in, pulls out a book, reads, closes it, walks off (~6 s).
+- `services/friend-director.ts`: `requestScene(place)` rules: Reduce Motion off, no keyboard, no `setQuiet` reasons
+  (RatingPrompt sets 'rating-prompt'), 1 scene per launch, one at a time, not within 60 s of a nudge
+  (`lastNudgeAt` from nudges.ts), 6 h global + 3 day per-scene cooldown (skipped in __DEV__ so a reload replays).
+- `components/friend-stage.tsx` → `<FriendStage place=... />`: asks on screen focus (+2.5 s), plays beats, slides
+  90 dp + fades, aborts on interrupt, pointerEvents none. Test spot: Home greeting row right end ('home-greeting').
